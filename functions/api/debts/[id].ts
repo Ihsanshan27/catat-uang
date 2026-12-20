@@ -71,6 +71,42 @@ export const onRequestPut: PagesFunction<Env, 'id'> = async ({ request, env, par
   return json({ ok: true });
 };
 
+export const onRequestPatch: PagesFunction<Env, 'id'> = async ({ request, env, params }) => {
+  const auth = await requireUser(env, request);
+  if (auth.response) return auth.response;
+
+  const existing = await env.DB.prepare(
+    'SELECT id, amount, paid_amount, status FROM debts WHERE id = ? AND user_id = ?'
+  )
+    .bind(params.id, auth.user.id)
+    .first<{ id: string; amount: number; paid_amount: number; status: string }>();
+
+  if (!existing) return errorJson('Data hutang/piutang tidak ditemukan.', 404);
+
+  const body = await readJson<{ status?: string }>(request);
+  const nextStatus = body?.status;
+  if (nextStatus !== 'unpaid' && nextStatus !== 'partial' && nextStatus !== 'paid') {
+    return errorJson('Status tidak valid.');
+  }
+
+  let nextPaid = existing.paid_amount;
+  if (nextStatus === 'paid') {
+    nextPaid = existing.amount;
+  } else if (nextStatus === 'unpaid') {
+    nextPaid = 0;
+  } else if (nextStatus === 'partial' && existing.paid_amount >= existing.amount) {
+    nextPaid = Math.max(0, existing.amount - 1);
+  }
+
+  await env.DB.prepare(
+    'UPDATE debts SET status = ?, paid_amount = ? WHERE id = ? AND user_id = ?'
+  )
+    .bind(nextStatus, nextPaid, params.id, auth.user.id)
+    .run();
+
+  return json({ ok: true, status: nextStatus, paid_amount: nextPaid });
+};
+
 export const onRequestDelete: PagesFunction<Env, 'id'> = async ({ request, env, params }) => {
   const auth = await requireUser(env, request);
   if (auth.response) return auth.response;

@@ -1,5 +1,17 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { Calendar, CheckCircle2, HandCoins, History, Pencil, Plus, Trash2 } from 'lucide-react';
+import { useCallback, useEffect, useState, type DragEvent, type FormEvent } from 'react';
+import {
+  Calendar,
+  CheckCircle2,
+  Columns3,
+  Copy,
+  GripVertical,
+  HandCoins,
+  History,
+  LayoutGrid,
+  Pencil,
+  Plus,
+  Trash2,
+} from 'lucide-react';
 import { api } from '../lib/api';
 import {
   formatDateShort,
@@ -15,9 +27,24 @@ import { AmountInput } from '../components/AmountInput';
 import { Modal } from '../components/Modal';
 import { EmptyState, ErrorBanner } from '../components/StateViews';
 
+const KANBAN_COLUMNS: Array<{ id: Debt['status']; label: string; dotClass: string }> = [
+  { id: 'unpaid', label: 'Belum Lunas', dotClass: 'bg-slate-400' },
+  { id: 'partial', label: 'Cicilan', dotClass: 'bg-amber-500' },
+  { id: 'paid', label: 'Lunas', dotClass: 'bg-emerald-500' },
+];
+
 export function DebtsPage() {
   const { toast } = useToast();
   const [tab, setTab] = useState<'debt' | 'receivable'>('debt');
+  const [viewMode, setViewMode] = useState<'grid' | 'kanban'>(() => {
+    try {
+      return localStorage.getItem('catatuang-debts-view') === 'kanban' ? 'kanban' : 'grid';
+    } catch {
+      return 'grid';
+    }
+  });
+  const [draggingId, setDraggingId] = useState<string | null>(null);
+  const [dragOverCol, setDragOverCol] = useState<Debt['status'] | null>(null);
   const [debts, setDebts] = useState<Debt[]>([]);
   const [wallets, setWallets] = useState<Wallet[]>([]);
   const [loading, setLoading] = useState(true);
@@ -211,6 +238,221 @@ export function DebtsPage() {
     }
   };
 
+  const handleViewChange = (mode: 'grid' | 'kanban') => {
+    setViewMode(mode);
+    try {
+      localStorage.setItem('catatuang-debts-view', mode);
+    } catch {
+      // ignore storage errors
+    }
+  };
+
+  const handleDuplicateDebt = async (debt: Debt) => {
+    try {
+      await api('/api/debts', {
+        method: 'POST',
+        body: JSON.stringify({
+          direction: debt.direction,
+          person_name: `${debt.person_name} (Salinan)`.slice(0, 80),
+          amount: debt.amount,
+          due_date: debt.due_date,
+          note: debt.note,
+        }),
+      });
+      toast('Catatan diduplikat');
+      load();
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Gagal menduplikat catatan.', 'error');
+    }
+  };
+
+  const handleMoveStatus = async (debtId: string, targetStatus: Debt['status']) => {
+    const current = debts.find((d) => d.id === debtId);
+    if (!current || current.status === targetStatus) return;
+
+    const prevDebts = debts;
+    const optimisticPaid =
+      targetStatus === 'paid'
+        ? current.amount
+        : targetStatus === 'unpaid'
+        ? 0
+        : current.paid_amount >= current.amount
+        ? Math.max(0, current.amount - 1)
+        : current.paid_amount;
+
+    setDebts((list) =>
+      list.map((d) => (d.id === debtId ? { ...d, status: targetStatus, paid_amount: optimisticPaid } : d))
+    );
+
+    try {
+      await api(`/api/debts/${debtId}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status: targetStatus }),
+      });
+      const label = KANBAN_COLUMNS.find((c) => c.id === targetStatus)?.label ?? targetStatus;
+      toast(`Dipindah ke ${label}`);
+    } catch (err) {
+      setDebts(prevDebts);
+      toast(err instanceof Error ? err.message : 'Gagal memindahkan status.', 'error');
+    }
+  };
+
+  const onDragStartCard = (e: DragEvent, id: string) => {
+    setDraggingId(id);
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('text/plain', id);
+  };
+
+  const onDragEndCard = () => {
+    setDraggingId(null);
+    setDragOverCol(null);
+  };
+
+  const onDropColumn = (e: DragEvent, status: Debt['status']) => {
+    e.preventDefault();
+    const id = e.dataTransfer.getData('text/plain') || draggingId;
+    setDragOverCol(null);
+    setDraggingId(null);
+    if (id) handleMoveStatus(id, status);
+  };
+
+  const renderDebtCard = (item: Debt, isKanban = false) => {
+    const remaining = Math.max(0, item.amount - item.paid_amount);
+    const pct = item.amount > 0 ? Math.min(100, Math.round((item.paid_amount / item.amount) * 100)) : 0;
+    const overdue = isOverdue(item.due_date, item.status);
+
+    let badgeLabel = 'Belum Lunas';
+    let badgeClass = 'bg-slate-500/10 text-(--neutral)';
+    if (item.status === 'paid') {
+      badgeLabel = 'Lunas';
+      badgeClass = 'bg-emerald-500/10 text-(--income)';
+    } else if (overdue) {
+      badgeLabel = 'Jatuh Tempo';
+      badgeClass = 'bg-red-500/10 text-(--expense)';
+    } else if (item.status === 'partial') {
+      badgeLabel = 'Cicilan';
+      badgeClass = 'bg-amber-500/10 text-(--warning)';
+    }
+
+    return (
+      <div
+        key={item.id}
+        draggable={isKanban}
+        onDragStart={isKanban ? (e) => onDragStartCard(e, item.id) : undefined}
+        onDragEnd={isKanban ? onDragEndCard : undefined}
+        className={`ledger-card flex flex-col justify-between p-4 transition-opacity ${
+          isKanban ? 'cursor-grab active:cursor-grabbing' : ''
+        } ${draggingId === item.id ? 'opacity-50' : ''}`}
+      >
+        <div>
+          <div className="flex items-start justify-between gap-2">
+            <div className="flex min-w-0 items-start gap-1.5">
+              {isKanban && (
+                <GripVertical
+                  className="mt-0.5 h-4 w-4 shrink-0 text-(--text-muted)"
+                  strokeWidth={1.75}
+                  aria-hidden="true"
+                />
+              )}
+              <div className="min-w-0">
+                <h3 className="truncate text-sm font-semibold">{item.person_name}</h3>
+                {item.due_date && (
+                  <p className="mt-0.5 flex items-center gap-1 text-xs text-(--text-muted) tabular-nums">
+                    <Calendar className="h-3 w-3 shrink-0" strokeWidth={1.75} />
+                    {isKanban ? formatDateShort(item.due_date) : `Jatuh tempo ${formatDateShort(item.due_date)}`}
+                  </p>
+                )}
+              </div>
+            </div>
+            {(!isKanban || overdue) && (
+              <span className={`shrink-0 rounded-md px-2 py-0.5 text-[11px] font-semibold ${badgeClass}`}>
+                {badgeLabel}
+              </span>
+            )}
+          </div>
+
+          <div className="mt-3 flex items-baseline justify-between gap-2">
+            <span className="text-lg font-semibold tracking-[-0.02em] tabular-nums">
+              {formatRupiah(remaining)}
+            </span>
+            <span className="text-xs text-(--text-muted) tabular-nums">
+              dari {formatRupiah(item.amount)}
+            </span>
+          </div>
+
+          <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-(--bg-subtle)">
+            <div
+              className="h-full rounded-full transition-all"
+              style={{
+                width: `${pct}%`,
+                backgroundColor: item.status === 'paid' ? 'var(--income)' : 'var(--accent)',
+              }}
+            />
+          </div>
+
+          {item.note && (
+            <p className="mt-2.5 line-clamp-2 text-xs text-(--text-secondary)">{item.note}</p>
+          )}
+        </div>
+
+        <div className="mt-4 flex items-center justify-between gap-2 border-t border-(--border-hairline) pt-3">
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => openPaymentModal(item)}
+              className={
+                item.status === 'paid'
+                  ? 'btn-secondary !min-h-[34px] px-2.5 text-xs'
+                  : 'btn-primary !min-h-[34px] px-2.5 text-xs'
+              }
+            >
+              {item.status === 'paid' ? (
+                <>
+                  <History className="h-3.5 w-3.5" strokeWidth={1.75} />
+                  Riwayat
+                </>
+              ) : (
+                <>
+                  <CheckCircle2 className="h-3.5 w-3.5" strokeWidth={1.75} />
+                  {isKanban ? 'Bayar' : item.direction === 'debt' ? 'Bayar Cicilan' : 'Terima Bayar'}
+                </>
+              )}
+            </button>
+          </div>
+          <div className="flex items-center gap-0.5">
+            <button
+              type="button"
+              onClick={() => handleDuplicateDebt(item)}
+              title="Duplikat"
+              aria-label={`Duplikat ${item.person_name}`}
+              className="flex h-8 w-8 items-center justify-center rounded-lg text-(--text-muted) hover:bg-(--bg-subtle) hover:text-(--text-primary)"
+            >
+              <Copy className="h-3.5 w-3.5" strokeWidth={1.75} />
+            </button>
+            <button
+              type="button"
+              onClick={() => openEditDebt(item)}
+              title="Edit"
+              aria-label={`Edit ${item.person_name}`}
+              className="flex h-8 w-8 items-center justify-center rounded-lg text-(--text-muted) hover:bg-(--bg-subtle) hover:text-(--text-primary)"
+            >
+              <Pencil className="h-3.5 w-3.5" strokeWidth={1.75} />
+            </button>
+            <button
+              type="button"
+              onClick={() => handleDeleteDebt(item)}
+              title="Hapus"
+              aria-label={`Hapus ${item.person_name}`}
+              className="flex h-8 w-8 items-center justify-center rounded-lg text-(--text-muted) hover:bg-red-500/10 hover:text-(--expense)"
+            >
+              <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} />
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  };
+
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -248,15 +490,50 @@ export function DebtsPage() {
           ))}
         </div>
 
-        <div className="text-xs text-(--text-secondary)">
-          Total belum lunas:{' '}
-          <strong
-            className={`text-sm tabular-nums ${
-              tab === 'debt' ? 'text-(--expense)' : 'text-(--income)'
-            }`}
+        <div className="flex items-center gap-3">
+          <div className="text-xs text-(--text-secondary)">
+            Total belum lunas:{' '}
+            <strong
+              className={`text-sm tabular-nums ${
+                tab === 'debt' ? 'text-(--expense)' : 'text-(--income)'
+              }`}
+            >
+              {formatRupiah(totalRemaining)}
+            </strong>
+          </div>
+
+          <div
+            className="inline-flex rounded-lg bg-(--bg-subtle) p-1"
+            role="group"
+            aria-label="Mode tampilan"
           >
-            {formatRupiah(totalRemaining)}
-          </strong>
+            <button
+              type="button"
+              onClick={() => handleViewChange('grid')}
+              aria-label="Tampilan Grid"
+              aria-pressed={viewMode === 'grid'}
+              className={`flex h-7 w-7 items-center justify-center rounded-md transition-colors ${
+                viewMode === 'grid'
+                  ? 'bg-(--bg-surface) text-(--text-primary) shadow-xs'
+                  : 'text-(--text-secondary) hover:text-(--text-primary)'
+              }`}
+            >
+              <LayoutGrid className="h-3.5 w-3.5" strokeWidth={1.75} />
+            </button>
+            <button
+              type="button"
+              onClick={() => handleViewChange('kanban')}
+              aria-label="Tampilan Kanban"
+              aria-pressed={viewMode === 'kanban'}
+              className={`flex h-7 w-7 items-center justify-center rounded-md transition-colors ${
+                viewMode === 'kanban'
+                  ? 'bg-(--bg-surface) text-(--text-primary) shadow-xs'
+                  : 'text-(--text-secondary) hover:text-(--text-primary)'
+              }`}
+            >
+              <Columns3 className="h-3.5 w-3.5" strokeWidth={1.75} />
+            </button>
+          </div>
         </div>
       </div>
 
@@ -286,114 +563,64 @@ export function DebtsPage() {
             }
           />
         </div>
-      ) : (
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-          {debts.map((item) => {
-            const remaining = Math.max(0, item.amount - item.paid_amount);
-            const pct = item.amount > 0 ? Math.min(100, Math.round((item.paid_amount / item.amount) * 100)) : 0;
-            const overdue = isOverdue(item.due_date, item.status);
-
-            let badgeLabel = 'Belum Lunas';
-            let badgeClass = 'bg-slate-500/10 text-(--neutral)';
-            if (item.status === 'paid') {
-              badgeLabel = 'Lunas';
-              badgeClass = 'bg-emerald-500/10 text-(--income)';
-            } else if (overdue) {
-              badgeLabel = 'Jatuh Tempo';
-              badgeClass = 'bg-red-500/10 text-(--expense)';
-            } else if (item.status === 'partial') {
-              badgeLabel = 'Cicilan';
-              badgeClass = 'bg-amber-500/10 text-(--warning)';
-            }
-
+      ) : viewMode === 'kanban' ? (
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+          {KANBAN_COLUMNS.map((col) => {
+            const colItems = debts.filter((d) => d.status === col.id);
+            const colTotal = colItems.reduce(
+              (sum, d) => sum + (col.id === 'paid' ? d.amount : Math.max(0, d.amount - d.paid_amount)),
+              0
+            );
+            const isOver = dragOverCol === col.id;
             return (
-              <div key={item.id} className="ledger-card flex flex-col justify-between p-4">
-                <div>
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <h3 className="truncate text-sm font-semibold">{item.person_name}</h3>
-                      {item.due_date && (
-                        <p className="mt-0.5 flex items-center gap-1 text-xs text-(--text-muted) tabular-nums">
-                          <Calendar className="h-3 w-3" strokeWidth={1.75} />
-                          Jatuh tempo {formatDateShort(item.due_date)}
-                        </p>
-                      )}
-                    </div>
-                    <span className={`shrink-0 rounded-md px-2 py-0.5 text-[11px] font-semibold ${badgeClass}`}>
-                      {badgeLabel}
+              <div
+                key={col.id}
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  e.dataTransfer.dropEffect = 'move';
+                  if (dragOverCol !== col.id) setDragOverCol(col.id);
+                }}
+                onDragLeave={(e) => {
+                  if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+                    setDragOverCol(null);
+                  }
+                }}
+                onDrop={(e) => onDropColumn(e, col.id)}
+                className={`flex min-h-[220px] flex-col rounded-xl border p-3 transition-colors ${
+                  isOver
+                    ? 'border-dashed border-(--accent) bg-(--bg-subtle)'
+                    : 'border-(--border-hairline) bg-(--bg-subtle)/40'
+                }`}
+              >
+                <div className="mb-3 flex items-center justify-between gap-2 px-1">
+                  <div className="flex items-center gap-2">
+                    <span className={`h-2 w-2 rounded-full ${col.dotClass}`} />
+                    <h2 className="text-xs font-semibold uppercase tracking-[0.04em] text-(--text-secondary)">
+                      {col.label}
+                    </h2>
+                    <span className="rounded-md bg-(--bg-surface) px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-(--text-muted)">
+                      {colItems.length}
                     </span>
                   </div>
-
-                  <div className="mt-3 flex items-baseline justify-between gap-2">
-                    <span className="text-lg font-semibold tracking-[-0.02em] tabular-nums">
-                      {formatRupiah(remaining)}
-                    </span>
-                    <span className="text-xs text-(--text-muted) tabular-nums">
-                      dari {formatRupiah(item.amount)}
-                    </span>
-                  </div>
-
-                  <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-(--bg-subtle)">
-                    <div
-                      className="h-full rounded-full transition-all"
-                      style={{
-                        width: `${pct}%`,
-                        backgroundColor: item.status === 'paid' ? 'var(--income)' : 'var(--accent)',
-                      }}
-                    />
-                  </div>
-
-                  {item.note && (
-                    <p className="mt-2.5 line-clamp-2 text-xs text-(--text-secondary)">{item.note}</p>
-                  )}
+                  <span className="text-[11px] font-semibold tabular-nums text-(--text-secondary)">
+                    {formatRupiah(colTotal)}
+                  </span>
                 </div>
 
-                <div className="mt-4 flex items-center justify-between gap-2 border-t border-(--border-hairline) pt-3">
-                  <div className="flex items-center gap-1">
-                    <button
-                      type="button"
-                      onClick={() => openPaymentModal(item)}
-                      className={
-                        item.status === 'paid'
-                          ? 'btn-secondary !min-h-[34px] px-3 text-xs'
-                          : 'btn-primary !min-h-[34px] px-3 text-xs'
-                      }
-                    >
-                      {item.status === 'paid' ? (
-                        <>
-                          <History className="h-3.5 w-3.5" strokeWidth={1.75} />
-                          Riwayat
-                        </>
-                      ) : (
-                        <>
-                          <CheckCircle2 className="h-3.5 w-3.5" strokeWidth={1.75} />
-                          {item.direction === 'debt' ? 'Bayar Cicilan' : 'Terima Bayar'}
-                        </>
-                      )}
-                    </button>
+                {colItems.length === 0 ? (
+                  <div className="flex flex-1 items-center justify-center rounded-lg border border-dashed border-(--border-hairline) px-3 py-8 text-center text-xs text-(--text-muted)">
+                    Geser kartu ke sini
                   </div>
-                  <div className="flex items-center gap-0.5">
-                    <button
-                      type="button"
-                      onClick={() => openEditDebt(item)}
-                      aria-label={`Edit ${item.person_name}`}
-                      className="flex h-8 w-8 items-center justify-center rounded-lg text-(--text-muted) hover:bg-(--bg-subtle) hover:text-(--text-primary)"
-                    >
-                      <Pencil className="h-3.5 w-3.5" strokeWidth={1.75} />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteDebt(item)}
-                      aria-label={`Hapus ${item.person_name}`}
-                      className="flex h-8 w-8 items-center justify-center rounded-lg text-(--text-muted) hover:bg-red-500/10 hover:text-(--expense)"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} />
-                    </button>
-                  </div>
-                </div>
+                ) : (
+                  <div className="space-y-3">{colItems.map((item) => renderDebtCard(item, true))}</div>
+                )}
               </div>
             );
           })}
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+          {debts.map((item) => renderDebtCard(item, false))}
         </div>
       )}
 
