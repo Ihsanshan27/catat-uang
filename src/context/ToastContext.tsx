@@ -40,18 +40,18 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         {items.map((item) => (
           <div
             key={item.id}
-            className="pointer-events-auto flex items-center gap-2.5 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3.5 py-2.5 text-sm font-medium shadow-md"
+            className="pointer-events-auto flex items-center gap-2.5 rounded-xl border border-(--border-hairline) bg-(--bg-surface) px-3.5 py-2.5 text-sm font-medium shadow-md"
           >
             {item.kind === 'success' ? (
-              <CheckCircle2 className="h-4 w-4 shrink-0 text-[var(--income)]" strokeWidth={2} />
+              <CheckCircle2 className="h-4 w-4 shrink-0 text-(--income)" strokeWidth={2} />
             ) : (
-              <AlertCircle className="h-4 w-4 shrink-0 text-[var(--expense)]" strokeWidth={2} />
+              <AlertCircle className="h-4 w-4 shrink-0 text-(--expense)" strokeWidth={2} />
             )}
-            <span className="flex-1 text-[var(--text-primary)]">{item.message}</span>
+            <span className="flex-1 text-(--text-primary)">{item.message}</span>
             <button
               type="button"
               onClick={() => dismiss(item.id)}
-              className="rounded p-1 text-[var(--text-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
+              className="rounded p-1 text-(--text-muted) hover:bg-(--bg-subtle) hover:text-(--text-primary)"
               aria-label="Tutup notifikasi"
             >
               <X className="h-3.5 w-3.5" />

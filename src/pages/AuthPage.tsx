@@ -34,25 +34,25 @@ export function AuthPage() {
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[var(--bg-canvas)] px-4 py-10">
+    <div className="flex min-h-screen items-center justify-center bg-(--bg-canvas) px-4 py-10">
       <div className="w-full max-w-[380px]">
         <div className="mb-6 flex items-center gap-2.5">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--accent)] text-[var(--accent-fg)]">
+          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-(--accent) text-(--accent-fg)">
             <Wallet className="h-[18px] w-[18px]" strokeWidth={2} />
           </div>
           <div>
-            <h1 className="text-[17px] font-semibold tracking-[-0.02em] text-[var(--text-primary)]">
+            <h1 className="text-[17px] font-semibold tracking-[-0.02em] text-(--text-primary)">
               CatatUang
             </h1>
-            <p className="text-xs text-[var(--text-secondary)]">Buku kas & hutang pribadi</p>
+            <p className="text-xs text-(--text-secondary)">Buku kas & hutang pribadi</p>
           </div>
         </div>
 
         <div className="ledger-card p-6">
-          <h2 className="text-base font-semibold tracking-[-0.01em] text-[var(--text-primary)]">
+          <h2 className="text-base font-semibold tracking-[-0.01em] text-(--text-primary)">
             {mode === 'login' ? 'Masuk ke akun' : 'Buat akun baru'}
           </h2>
-          <p className="mt-1 text-xs text-[var(--text-secondary)]">
+          <p className="mt-1 text-xs text-(--text-secondary)">
             {mode === 'login'
               ? 'Gunakan email dan password yang terdaftar.'
               : 'Data keuangan disimpan di database pribadi Cloudflare D1.'}
@@ -61,7 +61,7 @@ export function AuthPage() {
           <form onSubmit={handleSubmit} className="mt-5 space-y-3.5">
             {mode === 'register' && (
               <div>
-                <label htmlFor="auth-name" className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]">
+                <label htmlFor="auth-name" className="mb-1.5 block text-xs font-medium text-(--text-secondary)">
                   Nama
                 </label>
                 <input
@@ -78,7 +78,7 @@ export function AuthPage() {
             )}
 
             <div>
-              <label htmlFor="auth-email" className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]">
+              <label htmlFor="auth-email" className="mb-1.5 block text-xs font-medium text-(--text-secondary)">
                 Email
               </label>
               <input
@@ -94,7 +94,7 @@ export function AuthPage() {
             </div>
 
             <div>
-              <label htmlFor="auth-password" className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]">
+              <label htmlFor="auth-password" className="mb-1.5 block text-xs font-medium text-(--text-secondary)">
                 Password
               </label>
               <div className="relative">
@@ -114,7 +114,7 @@ export function AuthPage() {
                   onClick={() => setShowPassword((prev) => !prev)}
                   aria-label={showPassword ? 'Sembunyikan password' : 'Lihat password'}
                   aria-pressed={showPassword}
-                  className="absolute right-1.5 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-md text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
+                  className="absolute right-1.5 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-md text-(--text-muted) transition-colors hover:bg-(--bg-subtle) hover:text-(--text-primary)"
                 >
                   {showPassword ? (
                     <EyeOff className="h-4 w-4" strokeWidth={1.75} />
@@ -126,7 +126,7 @@ export function AuthPage() {
             </div>
 
             {error && (
-              <div className="rounded-lg border border-red-500/25 bg-red-500/5 px-3 py-2 text-xs font-medium text-[var(--expense)]">
+              <div className="rounded-lg border border-red-500/25 bg-red-500/5 px-3 py-2 text-xs font-medium text-(--expense)">
                 {error}
               </div>
             )}
@@ -137,7 +137,7 @@ export function AuthPage() {
           </form>
 
           {allowRegistration && (
-            <div className="mt-4 border-t border-[var(--border-hairline)] pt-4 text-center text-xs text-[var(--text-secondary)]">
+            <div className="mt-4 border-t border-(--border-hairline) pt-4 text-center text-xs text-(--text-secondary)">
               {mode === 'login' ? (
                 <>
                   Belum punya akun?{' '}
@@ -147,7 +147,7 @@ export function AuthPage() {
                       setMode('register');
                       setError('');
                     }}
-                    className="font-semibold text-[var(--accent)] hover:underline"
+                    className="font-semibold text-(--accent) hover:underline"
                   >
                     Daftar
                   </button>
@@ -161,7 +161,7 @@ export function AuthPage() {
                       setMode('login');
                       setError('');
                     }}
-                    className="font-semibold text-[var(--accent)] hover:underline"
+                    className="font-semibold text-(--accent) hover:underline"
                   >
                     Masuk
                   </button>

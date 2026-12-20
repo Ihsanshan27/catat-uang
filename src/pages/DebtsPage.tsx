@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { Calendar, CheckCircle2, HandCoins, History, Plus, Trash2 } from 'lucide-react';
+import { Calendar, CheckCircle2, HandCoins, History, Pencil, Plus, Trash2 } from 'lucide-react';
 import { api } from '../lib/api';
 import {
   formatDateShort,
@@ -24,6 +24,7 @@ export function DebtsPage() {
   const [error, setError] = useState('');
 
   const [createOpen, setCreateOpen] = useState(false);
+  const [editingDebt, setEditingDebt] = useState<Debt | null>(null);
   const [personName, setPersonName] = useState('');
   const [amountStr, setAmountStr] = useState('');
   const [dueDate, setDueDate] = useState('');
@@ -67,6 +68,24 @@ export function DebtsPage() {
     .filter((d) => d.status !== 'paid')
     .reduce((sum, d) => sum + (d.amount - d.paid_amount), 0);
 
+  const openNewDebt = () => {
+    setEditingDebt(null);
+    setPersonName('');
+    setAmountStr('');
+    setDueDate('');
+    setNote('');
+    setCreateOpen(true);
+  };
+
+  const openEditDebt = (debt: Debt) => {
+    setEditingDebt(debt);
+    setPersonName(debt.person_name);
+    setAmountStr(formatRupiahInput(String(debt.amount)));
+    setDueDate(debt.due_date ?? '');
+    setNote(debt.note ?? '');
+    setCreateOpen(true);
+  };
+
   const handleCreate = async (e: FormEvent) => {
     e.preventDefault();
     const amount = parseRupiahInput(amountStr);
@@ -76,18 +95,32 @@ export function DebtsPage() {
     }
     setSubmitting(true);
     try {
-      await api('/api/debts', {
-        method: 'POST',
-        body: JSON.stringify({
-          direction: tab,
-          person_name: personName.trim(),
-          amount,
-          due_date: dueDate || null,
-          note: note.trim(),
-        }),
-      });
-      toast(tab === 'debt' ? 'Hutang dicatat' : 'Piutang dicatat');
+      if (editingDebt) {
+        await api(`/api/debts/${editingDebt.id}`, {
+          method: 'PUT',
+          body: JSON.stringify({
+            person_name: personName.trim(),
+            amount,
+            due_date: dueDate || null,
+            note: note.trim(),
+          }),
+        });
+        toast(editingDebt.direction === 'debt' ? 'Hutang diperbarui' : 'Piutang diperbarui');
+      } else {
+        await api('/api/debts', {
+          method: 'POST',
+          body: JSON.stringify({
+            direction: tab,
+            person_name: personName.trim(),
+            amount,
+            due_date: dueDate || null,
+            note: note.trim(),
+          }),
+        });
+        toast(tab === 'debt' ? 'Hutang dicatat' : 'Piutang dicatat');
+      }
       setCreateOpen(false);
+      setEditingDebt(null);
       setPersonName('');
       setAmountStr('');
       setDueDate('');
@@ -183,9 +216,9 @@ export function DebtsPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-[20px] font-semibold tracking-[-0.02em] md:text-[22px]">Hutang & Piutang</h1>
-          <p className="text-xs text-[var(--text-secondary)]">Pantau tagihan, cicilan, dan tanggal jatuh tempo</p>
+          <p className="text-xs text-(--text-secondary)">Pantau tagihan, cicilan, dan tanggal jatuh tempo</p>
         </div>
-        <button type="button" onClick={() => setCreateOpen(true)} className="btn-primary !min-h-[38px] text-xs">
+        <button type="button" onClick={openNewDebt} className="btn-primary !min-h-[38px] text-xs">
           <Plus className="h-4 w-4" strokeWidth={2} />
           {tab === 'debt' ? 'Catat Hutang' : 'Catat Piutang'}
         </button>
@@ -193,7 +226,7 @@ export function DebtsPage() {
 
       {/* Tabs & Summary */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="inline-flex rounded-lg bg-[var(--bg-subtle)] p-1">
+        <div className="inline-flex rounded-lg bg-(--bg-subtle) p-1">
           {(
             [
               { id: 'debt', label: 'Hutang Saya' },
@@ -206,8 +239,8 @@ export function DebtsPage() {
               onClick={() => setTab(item.id)}
               className={`min-h-[36px] rounded-md px-3.5 text-xs font-semibold transition-colors ${
                 tab === item.id
-                  ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs'
-                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                  ? 'bg-(--bg-surface) text-(--text-primary) shadow-xs'
+                  : 'text-(--text-secondary) hover:text-(--text-primary)'
               }`}
             >
               {item.label}
@@ -215,11 +248,11 @@ export function DebtsPage() {
           ))}
         </div>
 
-        <div className="text-xs text-[var(--text-secondary)]">
+        <div className="text-xs text-(--text-secondary)">
           Total belum lunas:{' '}
           <strong
             className={`text-sm tabular-nums ${
-              tab === 'debt' ? 'text-[var(--expense)]' : 'text-[var(--income)]'
+              tab === 'debt' ? 'text-(--expense)' : 'text-(--income)'
             }`}
           >
             {formatRupiah(totalRemaining)}
@@ -232,7 +265,7 @@ export function DebtsPage() {
       {loading ? (
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
           {[1, 2, 3, 4].map((i) => (
-            <div key={i} className="ledger-card h-36 animate-pulse bg-[var(--bg-subtle)]" />
+            <div key={i} className="ledger-card h-36 animate-pulse bg-(--bg-subtle)" />
           ))}
         </div>
       ) : debts.length === 0 ? (
@@ -244,7 +277,7 @@ export function DebtsPage() {
             action={
               <button
                 type="button"
-                onClick={() => setCreateOpen(true)}
+                onClick={openNewDebt}
                 className="btn-primary !min-h-[38px] text-xs"
               >
                 <Plus className="h-4 w-4" strokeWidth={2} />
@@ -261,16 +294,16 @@ export function DebtsPage() {
             const overdue = isOverdue(item.due_date, item.status);
 
             let badgeLabel = 'Belum Lunas';
-            let badgeClass = 'bg-slate-500/10 text-[var(--neutral)]';
+            let badgeClass = 'bg-slate-500/10 text-(--neutral)';
             if (item.status === 'paid') {
               badgeLabel = 'Lunas';
-              badgeClass = 'bg-emerald-500/10 text-[var(--income)]';
+              badgeClass = 'bg-emerald-500/10 text-(--income)';
             } else if (overdue) {
               badgeLabel = 'Jatuh Tempo';
-              badgeClass = 'bg-red-500/10 text-[var(--expense)]';
+              badgeClass = 'bg-red-500/10 text-(--expense)';
             } else if (item.status === 'partial') {
               badgeLabel = 'Cicilan';
-              badgeClass = 'bg-amber-500/10 text-[var(--warning)]';
+              badgeClass = 'bg-amber-500/10 text-(--warning)';
             }
 
             return (
@@ -280,7 +313,7 @@ export function DebtsPage() {
                     <div className="min-w-0">
                       <h3 className="truncate text-sm font-semibold">{item.person_name}</h3>
                       {item.due_date && (
-                        <p className="mt-0.5 flex items-center gap-1 text-xs text-[var(--text-muted)] tabular-nums">
+                        <p className="mt-0.5 flex items-center gap-1 text-xs text-(--text-muted) tabular-nums">
                           <Calendar className="h-3 w-3" strokeWidth={1.75} />
                           Jatuh tempo {formatDateShort(item.due_date)}
                         </p>
@@ -295,12 +328,12 @@ export function DebtsPage() {
                     <span className="text-lg font-semibold tracking-[-0.02em] tabular-nums">
                       {formatRupiah(remaining)}
                     </span>
-                    <span className="text-xs text-[var(--text-muted)] tabular-nums">
+                    <span className="text-xs text-(--text-muted) tabular-nums">
                       dari {formatRupiah(item.amount)}
                     </span>
                   </div>
 
-                  <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-[var(--bg-subtle)]">
+                  <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-(--bg-subtle)">
                     <div
                       className="h-full rounded-full transition-all"
                       style={{
@@ -311,11 +344,11 @@ export function DebtsPage() {
                   </div>
 
                   {item.note && (
-                    <p className="mt-2.5 line-clamp-2 text-xs text-[var(--text-secondary)]">{item.note}</p>
+                    <p className="mt-2.5 line-clamp-2 text-xs text-(--text-secondary)">{item.note}</p>
                   )}
                 </div>
 
-                <div className="mt-4 flex items-center justify-between gap-2 border-t border-[var(--border-hairline)] pt-3">
+                <div className="mt-4 flex items-center justify-between gap-2 border-t border-(--border-hairline) pt-3">
                   <div className="flex items-center gap-1">
                     <button
                       type="button"
@@ -339,14 +372,24 @@ export function DebtsPage() {
                       )}
                     </button>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => handleDeleteDebt(item)}
-                    aria-label={`Hapus ${item.person_name}`}
-                    className="flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-muted)] hover:bg-red-500/10 hover:text-[var(--expense)]"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} />
-                  </button>
+                  <div className="flex items-center gap-0.5">
+                    <button
+                      type="button"
+                      onClick={() => openEditDebt(item)}
+                      aria-label={`Edit ${item.person_name}`}
+                      className="flex h-8 w-8 items-center justify-center rounded-lg text-(--text-muted) hover:bg-(--bg-subtle) hover:text-(--text-primary)"
+                    >
+                      <Pencil className="h-3.5 w-3.5" strokeWidth={1.75} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteDebt(item)}
+                      aria-label={`Hapus ${item.person_name}`}
+                      className="flex h-8 w-8 items-center justify-center rounded-lg text-(--text-muted) hover:bg-red-500/10 hover:text-(--expense)"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} />
+                    </button>
+                  </div>
                 </div>
               </div>
             );
@@ -354,15 +397,26 @@ export function DebtsPage() {
         </div>
       )}
 
-      {/* Create Debt Modal */}
+      {/* Create / Edit Debt Modal */}
       <Modal
         open={createOpen}
-        onClose={() => setCreateOpen(false)}
-        title={tab === 'debt' ? 'Catat Hutang Baru' : 'Catat Piutang Baru'}
+        onClose={() => {
+          setCreateOpen(false);
+          setEditingDebt(null);
+        }}
+        title={
+          editingDebt
+            ? editingDebt.direction === 'debt'
+              ? 'Edit Hutang'
+              : 'Edit Piutang'
+            : tab === 'debt'
+            ? 'Catat Hutang Baru'
+            : 'Catat Piutang Baru'
+        }
       >
         <form onSubmit={handleCreate} className="space-y-4">
           <div>
-            <label htmlFor="debt-person" className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]">
+            <label htmlFor="debt-person" className="mb-1.5 block text-xs font-medium text-(--text-secondary)">
               {tab === 'debt' ? 'Berhutang ke siapa?' : 'Siapa yang berhutang?'}
             </label>
             <input
@@ -378,13 +432,13 @@ export function DebtsPage() {
             />
           </div>
           <div>
-            <label htmlFor="debt-amount" className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]">
+            <label htmlFor="debt-amount" className="mb-1.5 block text-xs font-medium text-(--text-secondary)">
               Total Nominal
             </label>
             <AmountInput id="debt-amount" value={amountStr} onChange={setAmountStr} required />
           </div>
           <div>
-            <label htmlFor="debt-due" className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]">
+            <label htmlFor="debt-due" className="mb-1.5 block text-xs font-medium text-(--text-secondary)">
               Tanggal Jatuh Tempo (opsional)
             </label>
             <input
@@ -396,7 +450,7 @@ export function DebtsPage() {
             />
           </div>
           <div>
-            <label htmlFor="debt-note" className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]">
+            <label htmlFor="debt-note" className="mb-1.5 block text-xs font-medium text-(--text-secondary)">
               Catatan (opsional)
             </label>
             <input
@@ -432,8 +486,8 @@ export function DebtsPage() {
       >
         {payTarget && (
           <div className="space-y-5">
-            <div className="flex items-center justify-between rounded-lg bg-[var(--bg-subtle)] px-3.5 py-2.5 text-xs">
-              <span className="text-[var(--text-secondary)]">Sisa belum lunas</span>
+            <div className="flex items-center justify-between rounded-lg bg-(--bg-subtle) px-3.5 py-2.5 text-xs">
+              <span className="text-(--text-secondary)">Sisa belum lunas</span>
               <span className="text-sm font-semibold tabular-nums">
                 {formatRupiah(Math.max(0, payTarget.amount - payTarget.paid_amount))}
               </span>
@@ -442,7 +496,7 @@ export function DebtsPage() {
             {payTarget.status !== 'paid' && (
               <form onSubmit={handleAddPayment} className="space-y-3.5">
                 <div>
-                  <label htmlFor="pay-amount" className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]">
+                  <label htmlFor="pay-amount" className="mb-1.5 block text-xs font-medium text-(--text-secondary)">
                     Nominal Bayar
                   </label>
                   <AmountInput id="pay-amount" value={payAmountStr} onChange={setPayAmountStr} required autoFocus />
@@ -450,7 +504,7 @@ export function DebtsPage() {
 
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div>
-                    <label htmlFor="pay-date" className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]">
+                    <label htmlFor="pay-date" className="mb-1.5 block text-xs font-medium text-(--text-secondary)">
                       Tanggal Bayar
                     </label>
                     <input
@@ -463,7 +517,7 @@ export function DebtsPage() {
                     />
                   </div>
                   <div>
-                    <label htmlFor="pay-note" className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]">
+                    <label htmlFor="pay-note" className="mb-1.5 block text-xs font-medium text-(--text-secondary)">
                       Catatan
                     </label>
                     <input
@@ -477,26 +531,26 @@ export function DebtsPage() {
                   </div>
                 </div>
 
-                <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-[var(--border-hairline)] p-3 text-xs">
+                <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-(--border-hairline) p-3 text-xs">
                   <input
                     type="checkbox"
                     checked={recordTx}
                     onChange={(e) => setRecordTx(e.target.checked)}
-                    className="mt-0.5 accent-[var(--accent)]"
+                    className="mt-0.5 accent-(--accent)"
                   />
                   <span>
-                    <strong className="block font-medium text-[var(--text-primary)]">
+                    <strong className="block font-medium text-(--text-primary)">
                       {payTarget.direction === 'debt'
                         ? 'Catat juga sebagai pengeluaran dompet'
                         : 'Catat juga sebagai pemasukan dompet'}
                     </strong>
-                    <span className="text-[var(--text-muted)]">Saldo dompet yang dipilih otomatis diperbarui.</span>
+                    <span className="text-(--text-muted)">Saldo dompet yang dipilih otomatis diperbarui.</span>
                   </span>
                 </label>
 
                 {recordTx && (
                   <div>
-                    <label htmlFor="pay-wallet" className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]">
+                    <label htmlFor="pay-wallet" className="mb-1.5 block text-xs font-medium text-(--text-secondary)">
                       Pilih Dompet
                     </label>
                     <select
@@ -521,21 +575,21 @@ export function DebtsPage() {
               </form>
             )}
 
-            <div className="border-t border-[var(--border-hairline)] pt-4">
-              <h3 className="mb-2.5 text-xs font-semibold uppercase tracking-[0.04em] text-[var(--text-muted)]">
+            <div className="border-t border-(--border-hairline) pt-4">
+              <h3 className="mb-2.5 text-xs font-semibold uppercase tracking-[0.04em] text-(--text-muted)">
                 Riwayat Pembayaran
               </h3>
               {loadingPayments ? (
-                <div className="h-12 animate-pulse rounded-lg bg-[var(--bg-subtle)]" />
+                <div className="h-12 animate-pulse rounded-lg bg-(--bg-subtle)" />
               ) : payments.length === 0 ? (
-                <p className="text-xs text-[var(--text-muted)]">Belum ada riwayat cicilan.</p>
+                <p className="text-xs text-(--text-muted)">Belum ada riwayat cicilan.</p>
               ) : (
-                <div className="divide-y divide-[var(--border-hairline)] rounded-lg border border-[var(--border-hairline)]">
+                <div className="divide-y divide-(--border-hairline) rounded-lg border border-(--border-hairline)">
                   {payments.map((p) => (
                     <div key={p.id} className="flex items-center justify-between gap-2 px-3 py-2.5 text-xs">
                       <div className="min-w-0">
                         <p className="font-semibold tabular-nums">{formatRupiah(p.amount)}</p>
-                        <p className="truncate text-[var(--text-muted)]">
+                        <p className="truncate text-(--text-muted)">
                           {formatDateShort(p.paid_date)}
                           {p.wallet_name ? ` · ${p.wallet_name}` : ''}
                           {p.note ? ` · ${p.note}` : ''}
@@ -545,7 +599,7 @@ export function DebtsPage() {
                         type="button"
                         onClick={() => handleDeletePayment(p.id)}
                         aria-label="Batalkan cicilan"
-                        className="rounded p-1.5 text-[var(--text-muted)] hover:bg-red-500/10 hover:text-[var(--expense)]"
+                        className="rounded p-1.5 text-(--text-muted) hover:bg-red-500/10 hover:text-(--expense)"
                       >
                         <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} />
                       </button>

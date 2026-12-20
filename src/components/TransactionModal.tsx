@@ -131,7 +131,7 @@ export function TransactionModal({
     <Modal open={open} onClose={onClose} title={initialTx ? 'Edit Transaksi' : 'Catat Transaksi'}>
       <form onSubmit={handleSubmit} className="space-y-4">
         {/* Segmented control tipe */}
-        <div className="grid grid-cols-3 gap-1 rounded-lg bg-[var(--bg-subtle)] p-1">
+        <div className="grid grid-cols-3 gap-1 rounded-lg bg-(--bg-subtle) p-1">
           {(
             [
               { id: 'expense', label: 'Keluar' },
@@ -147,8 +147,8 @@ export function TransactionModal({
                 onClick={() => handleTypeChange(tab.id)}
                 className={`min-h-[36px] rounded-md text-xs font-semibold transition-colors ${
                   active
-                    ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs'
-                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                    ? 'bg-(--bg-surface) text-(--text-primary) shadow-xs'
+                    : 'text-(--text-secondary) hover:text-(--text-primary)'
                 }`}
               >
                 {tab.label}
@@ -158,7 +158,7 @@ export function TransactionModal({
         </div>
 
         <div>
-          <label htmlFor="tx-amount" className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]">
+          <label htmlFor="tx-amount" className="mb-1.5 block text-xs font-medium text-(--text-secondary)">
             Nominal
           </label>
           <AmountInput id="tx-amount" value={amountStr} onChange={setAmountStr} autoFocus required />
@@ -166,7 +166,7 @@ export function TransactionModal({
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div>
-            <label htmlFor="tx-wallet" className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]">
+            <label htmlFor="tx-wallet" className="mb-1.5 block text-xs font-medium text-(--text-secondary)">
               {type === 'transfer' ? 'Dari Dompet' : 'Dompet'}
             </label>
             <select
@@ -186,7 +186,7 @@ export function TransactionModal({
 
           {type === 'transfer' ? (
             <div>
-              <label htmlFor="tx-to-wallet" className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]">
+              <label htmlFor="tx-to-wallet" className="mb-1.5 block text-xs font-medium text-(--text-secondary)">
                 Ke Dompet
               </label>
               <select
@@ -208,7 +208,7 @@ export function TransactionModal({
             </div>
           ) : (
             <div>
-              <label htmlFor="tx-category" className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]">
+              <label htmlFor="tx-category" className="mb-1.5 block text-xs font-medium text-(--text-secondary)">
                 Kategori
               </label>
               <select
@@ -230,7 +230,7 @@ export function TransactionModal({
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div>
-            <label htmlFor="tx-date" className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]">
+            <label htmlFor="tx-date" className="mb-1.5 block text-xs font-medium text-(--text-secondary)">
               Tanggal
             </label>
             <input
@@ -243,7 +243,7 @@ export function TransactionModal({
             />
           </div>
           <div>
-            <label htmlFor="tx-desc" className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]">
+            <label htmlFor="tx-desc" className="mb-1.5 block text-xs font-medium text-(--text-secondary)">
               Catatan
             </label>
             <input
@@ -258,7 +258,7 @@ export function TransactionModal({
           </div>
         </div>
 
-        {error && <p className="text-xs font-medium text-[var(--expense)]">{error}</p>}
+        {error && <p className="text-xs font-medium text-(--expense)">{error}</p>}
 
         <div className="flex items-center justify-end gap-2 pt-1">
           <button type="button" onClick={onClose} className="btn-secondary">

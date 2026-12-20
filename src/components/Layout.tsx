@@ -31,11 +31,11 @@ export function Layout({ children, onDataChanged }: { children: ReactNode; onDat
   );
 
   return (
-    <div className="min-h-screen bg-[var(--bg-canvas)] text-[var(--text-primary)]">
+    <div className="min-h-screen bg-(--bg-canvas) text-(--text-primary)">
       {/* Desktop Sidebar */}
-      <aside className="fixed inset-y-0 left-0 z-20 hidden w-[232px] flex-col border-r border-[var(--border-hairline)] bg-[var(--bg-surface)] lg:flex">
+      <aside className="fixed inset-y-0 left-0 z-20 hidden w-[232px] flex-col border-r border-(--border-hairline) bg-(--bg-surface) lg:flex">
         <div className="flex h-16 items-center gap-2.5 px-5">
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[var(--accent)] text-[var(--accent-fg)]">
+          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-(--accent) text-(--accent-fg)">
             <Wallet className="h-4 w-4" strokeWidth={2} />
           </div>
           <span className="text-[15px] font-semibold tracking-[-0.02em]">CatatUang</span>
@@ -61,8 +61,8 @@ export function Layout({ children, onDataChanged }: { children: ReactNode; onDat
               className={({ isActive }) =>
                 `flex min-h-[40px] items-center gap-2.5 rounded-lg px-3 text-sm font-medium transition-colors ${
                   isActive
-                    ? 'bg-[var(--bg-subtle)] text-[var(--text-primary)]'
-                    : 'text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]/60 hover:text-[var(--text-primary)]'
+                    ? 'bg-(--bg-subtle) text-(--text-primary)'
+                    : 'text-(--text-secondary) hover:bg-(--bg-subtle)/60 hover:text-(--text-primary)'
                 }`
               }
             >
@@ -72,11 +72,11 @@ export function Layout({ children, onDataChanged }: { children: ReactNode; onDat
           ))}
         </nav>
 
-        <div className="border-t border-[var(--border-hairline)] p-3">
+        <div className="border-t border-(--border-hairline) p-3">
           <button
             type="button"
             onClick={toggleTheme}
-            className="flex min-h-[40px] w-full items-center gap-2.5 rounded-lg px-3 text-sm font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
+            className="flex min-h-[40px] w-full items-center gap-2.5 rounded-lg px-3 text-sm font-medium text-(--text-secondary) transition-colors hover:bg-(--bg-subtle) hover:text-(--text-primary)"
           >
             {theme === 'dark' ? (
               <>
@@ -94,9 +94,9 @@ export function Layout({ children, onDataChanged }: { children: ReactNode; onDat
       </aside>
 
       {/* Mobile Top Bar */}
-      <header className="sticky top-0 z-20 flex h-14 items-center justify-between border-b border-[var(--border-hairline)] bg-[var(--bg-surface)] px-4 lg:hidden">
+      <header className="sticky top-0 z-20 flex h-14 items-center justify-between border-b border-(--border-hairline) bg-(--bg-surface) px-4 lg:hidden">
         <div className="flex items-center gap-2">
-          <div className="flex h-7 w-7 items-center justify-center rounded-md bg-[var(--accent)] text-[var(--accent-fg)]">
+          <div className="flex h-7 w-7 items-center justify-center rounded-md bg-(--accent) text-(--accent-fg)">
             <Wallet className="h-3.5 w-3.5" strokeWidth={2} />
           </div>
           <span className="text-[15px] font-semibold tracking-[-0.02em]">
@@ -107,7 +107,7 @@ export function Layout({ children, onDataChanged }: { children: ReactNode; onDat
           type="button"
           onClick={toggleTheme}
           aria-label={theme === 'dark' ? 'Aktifkan mode terang' : 'Aktifkan mode gelap'}
-          className="flex h-9 w-9 items-center justify-center rounded-lg text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]"
+          className="flex h-9 w-9 items-center justify-center rounded-lg text-(--text-secondary) hover:bg-(--bg-subtle)"
         >
           {theme === 'dark' ? (
             <Sun className="h-[18px] w-[18px]" strokeWidth={1.75} />
@@ -127,7 +127,7 @@ export function Layout({ children, onDataChanged }: { children: ReactNode; onDat
       {/* Mobile Bottom Nav */}
       <nav
         aria-label="Navigasi bawah"
-        className="fixed inset-x-0 bottom-0 z-30 flex h-16 items-center justify-around border-t border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2 lg:hidden"
+        className="fixed inset-x-0 bottom-0 z-30 flex h-16 items-center justify-around border-t border-(--border-hairline) bg-(--bg-surface) px-2 lg:hidden"
       >
         <MobileNavItem to="/" label="Ringkasan" icon={LayoutDashboard} end />
         <MobileNavItem to="/transaksi" label="Transaksi" icon={ArrowLeftRight} />
@@ -135,7 +135,7 @@ export function Layout({ children, onDataChanged }: { children: ReactNode; onDat
           type="button"
           onClick={() => setQuickAddOpen(true)}
           aria-label="Catat transaksi baru"
-          className="flex h-11 w-11 items-center justify-center rounded-xl bg-[var(--accent)] text-[var(--accent-fg)] transition-colors hover:bg-[var(--accent-hover)]"
+          className="flex h-11 w-11 items-center justify-center rounded-xl bg-(--accent) text-(--accent-fg) transition-colors hover:bg-(--accent-hover)"
         >
           <Plus className="h-5 w-5" strokeWidth={2.25} />
         </button>
@@ -172,7 +172,7 @@ function MobileNavItem({
       end={end}
       className={({ isActive }) =>
         `flex min-h-[44px] min-w-[56px] flex-col items-center justify-center gap-0.5 rounded-lg text-[10px] font-medium transition-colors ${
-          isActive ? 'text-[var(--accent)]' : 'text-[var(--text-muted)]'
+          isActive ? 'text-(--accent)' : 'text-(--text-muted)'
         }`
       }
     >

@@ -19,7 +19,7 @@ export function AmountInput({
 }: AmountInputProps) {
   return (
     <div className="relative">
-      <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm font-medium text-[var(--text-muted)]">
+      <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm font-medium text-(--text-muted)">
         Rp
       </span>
       <input
@@ -31,7 +31,7 @@ export function AmountInput({
         value={value}
         placeholder={placeholder}
         onChange={(e) => onChange(formatRupiahInput(e.target.value))}
-        className="ledger-input pl-9 text-base font-semibold tabular-nums"
+        className="ledger-input pl-11 text-base font-semibold tabular-nums"
       />
     </div>
   );

@@ -28,6 +28,7 @@ export function WalletsPage() {
 
   // Category modal state
   const [catModalOpen, setCatModalOpen] = useState(false);
+  const [editingCat, setEditingCat] = useState<Category | null>(null);
   const [cName, setCName] = useState('');
   const [cType, setCType] = useState<'expense' | 'income'>('expense');
   const [cIcon, setCIcon] = useState('Tag');
@@ -115,21 +116,49 @@ export function WalletsPage() {
     }
   };
 
-  const handleAddCategory = async (e: FormEvent) => {
+  const openNewCategory = () => {
+    setEditingCat(null);
+    setCName('');
+    setCType('expense');
+    setCIcon('Tag');
+    setCColor(COLOR_PRESETS[3]);
+    setCatModalOpen(true);
+  };
+
+  const openEditCategory = (cat: Category) => {
+    setEditingCat(cat);
+    setCName(cat.name);
+    setCType(cat.type);
+    setCIcon(cat.icon);
+    setCColor(cat.color);
+    setCatModalOpen(true);
+  };
+
+  const handleSaveCategory = async (e: FormEvent) => {
     e.preventDefault();
     if (!cName.trim()) return;
     setSubmitting(true);
     try {
-      await api('/api/categories', {
-        method: 'POST',
-        body: JSON.stringify({ name: cName.trim(), type: cType, icon: cIcon, color: cColor }),
-      });
-      toast('Kategori ditambahkan');
+      const payload = { name: cName.trim(), type: cType, icon: cIcon, color: cColor };
+      if (editingCat) {
+        await api(`/api/categories/${editingCat.id}`, {
+          method: 'PUT',
+          body: JSON.stringify(payload),
+        });
+        toast('Kategori diperbarui');
+      } else {
+        await api('/api/categories', {
+          method: 'POST',
+          body: JSON.stringify(payload),
+        });
+        toast('Kategori ditambahkan');
+      }
       setCatModalOpen(false);
+      setEditingCat(null);
       setCName('');
       load();
     } catch (err) {
-      toast(err instanceof Error ? err.message : 'Gagal menambah kategori.', 'error');
+      toast(err instanceof Error ? err.message : 'Gagal menyimpan kategori.', 'error');
     } finally {
       setSubmitting(false);
     }
@@ -153,7 +182,7 @@ export function WalletsPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-[20px] font-semibold tracking-[-0.02em] md:text-[22px]">Dompet & Kategori</h1>
-          <p className="text-xs text-[var(--text-secondary)]">Atur sumber dana dan pengelompokan transaksi</p>
+          <p className="text-xs text-(--text-secondary)">Atur sumber dana dan pengelompokan transaksi</p>
         </div>
         <button type="button" onClick={openNewWallet} className="btn-primary !min-h-[38px] text-xs">
           <Plus className="h-4 w-4" strokeWidth={2} />
@@ -165,17 +194,17 @@ export function WalletsPage() {
 
       {/* Wallets */}
       <section className="space-y-3">
-        <div className="flex items-center justify-between text-xs text-[var(--text-secondary)]">
-          <span className="font-semibold uppercase tracking-[0.04em] text-[var(--text-muted)]">Dompet Aktif</span>
+        <div className="flex items-center justify-between text-xs text-(--text-secondary)">
+          <span className="font-semibold uppercase tracking-[0.04em] text-(--text-muted)">Dompet Aktif</span>
           <span className="tabular-nums">
-            Total: <strong className="text-[var(--text-primary)]">{formatRupiah(totalBalance)}</strong>
+            Total: <strong className="text-(--text-primary)">{formatRupiah(totalBalance)}</strong>
           </span>
         </div>
 
         {loading ? (
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {[1, 2, 3].map((i) => (
-              <div key={i} className="ledger-card h-24 animate-pulse bg-[var(--bg-subtle)]" />
+              <div key={i} className="ledger-card h-24 animate-pulse bg-(--bg-subtle)" />
             ))}
           </div>
         ) : (
@@ -194,7 +223,7 @@ export function WalletsPage() {
                       </div>
                       <div>
                         <p className="text-sm font-semibold">{w.name}</p>
-                        <p className="text-[11px] capitalize text-[var(--text-muted)]">{w.type}</p>
+                        <p className="text-[11px] capitalize text-(--text-muted)">{w.type}</p>
                       </div>
                     </div>
                     <div className="flex items-center gap-0.5">
@@ -202,7 +231,7 @@ export function WalletsPage() {
                         type="button"
                         onClick={() => openEditWallet(w)}
                         aria-label={`Edit ${w.name}`}
-                        className="flex h-7 w-7 items-center justify-center rounded-md text-[var(--text-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
+                        className="flex h-7 w-7 items-center justify-center rounded-md text-(--text-muted) hover:bg-(--bg-subtle) hover:text-(--text-primary)"
                       >
                         <Pencil className="h-3.5 w-3.5" strokeWidth={1.75} />
                       </button>
@@ -210,7 +239,7 @@ export function WalletsPage() {
                         type="button"
                         onClick={() => handleDeleteWallet(w)}
                         aria-label={`Arsipkan ${w.name}`}
-                        className="flex h-7 w-7 items-center justify-center rounded-md text-[var(--text-muted)] hover:bg-red-500/10 hover:text-[var(--expense)]"
+                        className="flex h-7 w-7 items-center justify-center rounded-md text-(--text-muted) hover:bg-red-500/10 hover:text-(--expense)"
                       >
                         <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} />
                       </button>
@@ -229,8 +258,8 @@ export function WalletsPage() {
       {/* Categories */}
       <section className="space-y-3">
         <div className="flex items-center justify-between">
-          <span className="text-xs font-semibold uppercase tracking-[0.04em] text-[var(--text-muted)]">Kategori</span>
-          <button type="button" onClick={() => setCatModalOpen(true)} className="btn-secondary !min-h-[34px] text-xs">
+          <span className="text-xs font-semibold uppercase tracking-[0.04em] text-(--text-muted)">Kategori</span>
+          <button type="button" onClick={openNewCategory} className="btn-secondary !min-h-[34px] text-xs">
             <Plus className="h-3.5 w-3.5" strokeWidth={2} />
             Tambah Kategori
           </button>
@@ -241,28 +270,38 @@ export function WalletsPage() {
             const list = categories.filter((c) => c.type === type);
             return (
               <div key={type} className="ledger-card overflow-hidden">
-                <div className="border-b border-[var(--border-hairline)] px-4 py-2.5 text-xs font-semibold text-[var(--text-secondary)]">
+                <div className="border-b border-(--border-hairline) px-4 py-2.5 text-xs font-semibold text-(--text-secondary)">
                   {type === 'expense' ? 'Pengeluaran' : 'Pemasukan'} ({list.length})
                 </div>
-                <div className="divide-y divide-[var(--border-hairline)]">
+                <div className="divide-y divide-(--border-hairline)">
                   {list.map((cat) => {
                     const Icon = getCategoryIcon(cat.icon);
                     return (
                       <div key={cat.id} className="flex items-center justify-between gap-2 px-4 py-2.5">
                         <div className="flex items-center gap-2.5">
-                          <div className="flex h-7 w-7 items-center justify-center rounded-md bg-[var(--bg-subtle)] text-[var(--text-secondary)]">
+                          <div className="flex h-7 w-7 items-center justify-center rounded-md bg-(--bg-subtle) text-(--text-secondary)">
                             <Icon className="h-3.5 w-3.5" strokeWidth={1.75} />
                           </div>
                           <span className="text-sm font-medium">{cat.name}</span>
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteCategory(cat)}
-                          aria-label={`Hapus ${cat.name}`}
-                          className="rounded p-1.5 text-[var(--text-muted)] hover:bg-red-500/10 hover:text-[var(--expense)]"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} />
-                        </button>
+                        <div className="flex items-center gap-0.5">
+                          <button
+                            type="button"
+                            onClick={() => openEditCategory(cat)}
+                            aria-label={`Edit ${cat.name}`}
+                            className="rounded p-1.5 text-(--text-muted) hover:bg-(--bg-subtle) hover:text-(--text-primary)"
+                          >
+                            <Pencil className="h-3.5 w-3.5" strokeWidth={1.75} />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteCategory(cat)}
+                            aria-label={`Hapus ${cat.name}`}
+                            className="rounded p-1.5 text-(--text-muted) hover:bg-red-500/10 hover:text-(--expense)"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} />
+                          </button>
+                        </div>
                       </div>
                     );
                   })}
@@ -281,7 +320,7 @@ export function WalletsPage() {
       >
         <form onSubmit={handleSaveWallet} className="space-y-4">
           <div>
-            <label htmlFor="w-name" className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]">
+            <label htmlFor="w-name" className="mb-1.5 block text-xs font-medium text-(--text-secondary)">
               Nama Dompet
             </label>
             <input
@@ -297,7 +336,7 @@ export function WalletsPage() {
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label htmlFor="w-type" className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]">
+              <label htmlFor="w-type" className="mb-1.5 block text-xs font-medium text-(--text-secondary)">
                 Tipe
               </label>
               <select
@@ -313,14 +352,14 @@ export function WalletsPage() {
               </select>
             </div>
             <div>
-              <label htmlFor="w-initial" className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]">
+              <label htmlFor="w-initial" className="mb-1.5 block text-xs font-medium text-(--text-secondary)">
                 Saldo Awal
               </label>
               <AmountInput id="w-initial" value={wInitial} onChange={setWInitial} />
             </div>
           </div>
           <div>
-            <span className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]">Warna</span>
+            <span className="mb-1.5 block text-xs font-medium text-(--text-secondary)">Warna</span>
             <div className="flex gap-2">
               {COLOR_PRESETS.map((c) => (
                 <button
@@ -329,7 +368,7 @@ export function WalletsPage() {
                   onClick={() => setWColor(c)}
                   aria-label={`Pilih warna ${c}`}
                   className={`h-7 w-7 rounded-full border-2 transition-transform ${
-                    wColor === c ? 'scale-110 border-[var(--text-primary)]' : 'border-transparent'
+                    wColor === c ? 'scale-110 border-(--text-primary)' : 'border-transparent'
                   }`}
                   style={{ backgroundColor: c }}
                 />
@@ -348,16 +387,23 @@ export function WalletsPage() {
       </Modal>
 
       {/* Category Modal */}
-      <Modal open={catModalOpen} onClose={() => setCatModalOpen(false)} title="Tambah Kategori">
-        <form onSubmit={handleAddCategory} className="space-y-4">
-          <div className="grid grid-cols-2 gap-1 rounded-lg bg-[var(--bg-subtle)] p-1">
+      <Modal
+        open={catModalOpen}
+        onClose={() => {
+          setCatModalOpen(false);
+          setEditingCat(null);
+        }}
+        title={editingCat ? 'Edit Kategori' : 'Tambah Kategori'}
+      >
+        <form onSubmit={handleSaveCategory} className="space-y-4">
+          <div className="grid grid-cols-2 gap-1 rounded-lg bg-(--bg-subtle) p-1">
             {(['expense', 'income'] as const).map((t) => (
               <button
                 key={t}
                 type="button"
                 onClick={() => setCType(t)}
                 className={`min-h-[36px] rounded-md text-xs font-semibold ${
-                  cType === t ? 'bg-[var(--bg-surface)] text-[var(--text-primary)]' : 'text-[var(--text-secondary)]'
+                  cType === t ? 'bg-(--bg-surface) text-(--text-primary)' : 'text-(--text-secondary)'
                 }`}
               >
                 {t === 'expense' ? 'Pengeluaran' : 'Pemasukan'}
@@ -365,7 +411,7 @@ export function WalletsPage() {
             ))}
           </div>
           <div>
-            <label htmlFor="c-name" className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]">
+            <label htmlFor="c-name" className="mb-1.5 block text-xs font-medium text-(--text-secondary)">
               Nama Kategori
             </label>
             <input
@@ -380,7 +426,7 @@ export function WalletsPage() {
             />
           </div>
           <div>
-            <span className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]">Ikon</span>
+            <span className="mb-1.5 block text-xs font-medium text-(--text-secondary)">Ikon</span>
             <div className="flex flex-wrap gap-2">
               {CATEGORY_ICON_OPTIONS.map((name) => {
                 const Icon = getCategoryIcon(name);
@@ -391,8 +437,8 @@ export function WalletsPage() {
                     onClick={() => setCIcon(name)}
                     className={`flex h-9 w-9 items-center justify-center rounded-lg border ${
                       cIcon === name
-                        ? 'border-[var(--accent)] bg-[var(--bg-subtle)] text-[var(--accent)]'
-                        : 'border-[var(--border-hairline)] text-[var(--text-secondary)]'
+                        ? 'border-(--accent) bg-(--bg-subtle) text-(--accent)'
+                        : 'border-(--border-hairline) text-(--text-secondary)'
                     }`}
                   >
                     <Icon className="h-4 w-4" strokeWidth={1.75} />
@@ -402,7 +448,7 @@ export function WalletsPage() {
             </div>
           </div>
           <div>
-            <span className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]">Warna</span>
+            <span className="mb-1.5 block text-xs font-medium text-(--text-secondary)">Warna</span>
             <div className="flex gap-2">
               {COLOR_PRESETS.map((c) => (
                 <button
@@ -410,7 +456,7 @@ export function WalletsPage() {
                   type="button"
                   onClick={() => setCColor(c)}
                   className={`h-7 w-7 rounded-full border-2 ${
-                    cColor === c ? 'scale-110 border-[var(--text-primary)]' : 'border-transparent'
+                    cColor === c ? 'scale-110 border-(--text-primary)' : 'border-transparent'
                   }`}
                   style={{ backgroundColor: c }}
                 />

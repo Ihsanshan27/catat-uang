@@ -64,38 +64,38 @@ export function SettingsPage() {
     <div className="space-y-5">
       <div>
         <h1 className="text-[20px] font-semibold tracking-[-0.02em] md:text-[22px]">Pengaturan</h1>
-        <p className="text-xs text-[var(--text-secondary)]">Akun, tampilan, dan cadangan data pribadi</p>
+        <p className="text-xs text-(--text-secondary)">Akun, tampilan, dan cadangan data pribadi</p>
       </div>
 
       {/* Akun */}
-      <section className="ledger-card divide-y divide-[var(--border-hairline)] overflow-hidden">
+      <section className="ledger-card divide-y divide-(--border-hairline) overflow-hidden">
         <div className="px-5 py-4">
-          <p className="text-[11px] font-medium uppercase tracking-[0.04em] text-[var(--text-muted)]">Akun</p>
+          <p className="text-[11px] font-medium uppercase tracking-[0.04em] text-(--text-muted)">Akun</p>
           <p className="mt-1 text-sm font-semibold">{user?.name}</p>
-          <p className="text-xs text-[var(--text-secondary)]">{user?.email}</p>
+          <p className="text-xs text-(--text-secondary)">{user?.email}</p>
         </div>
 
         <Link
           to="/dompet"
-          className="flex items-center justify-between px-5 py-3.5 text-sm font-medium hover:bg-[var(--bg-subtle)]/50 lg:hidden"
+          className="flex items-center justify-between px-5 py-3.5 text-sm font-medium hover:bg-(--bg-subtle)/50 lg:hidden"
         >
           <span className="flex items-center gap-2.5">
-            <Wallet className="h-4 w-4 text-[var(--text-secondary)]" strokeWidth={1.75} />
+            <Wallet className="h-4 w-4 text-(--text-secondary)" strokeWidth={1.75} />
             Kelola Dompet & Kategori
           </span>
-          <span className="text-xs text-[var(--text-muted)]">Buka</span>
+          <span className="text-xs text-(--text-muted)">Buka</span>
         </Link>
 
         <div className="flex items-center justify-between px-5 py-3.5">
           <div className="flex items-center gap-2.5">
             {theme === 'dark' ? (
-              <Moon className="h-4 w-4 text-[var(--text-secondary)]" strokeWidth={1.75} />
+              <Moon className="h-4 w-4 text-(--text-secondary)" strokeWidth={1.75} />
             ) : (
-              <Sun className="h-4 w-4 text-[var(--text-secondary)]" strokeWidth={1.75} />
+              <Sun className="h-4 w-4 text-(--text-secondary)" strokeWidth={1.75} />
             )}
             <div>
               <p className="text-sm font-medium">Tampilan</p>
-              <p className="text-xs text-[var(--text-muted)]">
+              <p className="text-xs text-(--text-muted)">
                 Saat ini: {theme === 'dark' ? 'Mode Gelap' : 'Mode Terang'}
               </p>
             </div>
@@ -110,7 +110,7 @@ export function SettingsPage() {
       <section className="ledger-card space-y-4 p-5">
         <div>
           <h2 className="text-sm font-semibold">Backup & Restore (JSON)</h2>
-          <p className="mt-1 text-xs text-[var(--text-secondary)]">
+          <p className="mt-1 text-xs text-(--text-secondary)">
             Simpan salinan seluruh dompet, kategori, transaksi, dan catatan hutang ke perangkatmu.
           </p>
         </div>
@@ -146,7 +146,7 @@ export function SettingsPage() {
         <button
           type="button"
           onClick={handleLogout}
-          className="inline-flex min-h-[40px] items-center gap-2 rounded-lg border border-red-500/25 bg-red-500/5 px-4 text-xs font-semibold text-[var(--expense)] transition-colors hover:bg-red-500/10"
+          className="inline-flex min-h-[40px] items-center gap-2 rounded-lg border border-red-500/25 bg-red-500/5 px-4 text-xs font-semibold text-(--expense) transition-colors hover:bg-red-500/10"
         >
           <LogOut className="h-4 w-4" strokeWidth={1.75} />
           Keluar dari akun

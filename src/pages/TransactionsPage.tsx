@@ -144,7 +144,7 @@ export function TransactionsPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-[20px] font-semibold tracking-[-0.02em] md:text-[22px]">Transaksi</h1>
-          <p className="text-xs text-[var(--text-secondary)]">Riwayat pemasukan, pengeluaran, dan transfer</p>
+          <p className="text-xs text-(--text-secondary)">Riwayat pemasukan, pengeluaran, dan transfer</p>
         </div>
 
         <div className="flex items-center gap-2">
@@ -174,11 +174,11 @@ export function TransactionsPage() {
       {/* Filters */}
       <div className="ledger-card space-y-3 p-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="inline-flex items-center rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)]">
+          <div className="inline-flex items-center rounded-lg border border-(--border-hairline) bg-(--bg-canvas)">
             <button
               type="button"
               onClick={() => setMonth((m) => shiftMonth(m, -1))}
-              className="flex h-9 w-9 items-center justify-center rounded-l-lg text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]"
+              className="flex h-9 w-9 items-center justify-center rounded-l-lg text-(--text-secondary) hover:bg-(--bg-subtle)"
               aria-label="Bulan sebelumnya"
             >
               <ChevronLeft className="h-4 w-4" strokeWidth={1.75} />
@@ -189,7 +189,7 @@ export function TransactionsPage() {
             <button
               type="button"
               onClick={() => setMonth((m) => shiftMonth(m, 1))}
-              className="flex h-9 w-9 items-center justify-center rounded-r-lg text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]"
+              className="flex h-9 w-9 items-center justify-center rounded-r-lg text-(--text-secondary) hover:bg-(--bg-subtle)"
               aria-label="Bulan berikutnya"
             >
               <ChevronRight className="h-4 w-4" strokeWidth={1.75} />
@@ -197,18 +197,18 @@ export function TransactionsPage() {
           </div>
 
           <div className="flex items-center gap-4 text-xs tabular-nums">
-            <span className="text-[var(--text-secondary)]">
-              Masuk: <strong className="text-[var(--income)]">{formatRupiah(totals.income)}</strong>
+            <span className="text-(--text-secondary)">
+              Masuk: <strong className="text-(--income)">{formatRupiah(totals.income)}</strong>
             </span>
-            <span className="text-[var(--text-secondary)]">
-              Keluar: <strong className="text-[var(--expense)]">{formatRupiah(totals.expense)}</strong>
+            <span className="text-(--text-secondary)">
+              Keluar: <strong className="text-(--expense)">{formatRupiah(totals.expense)}</strong>
             </span>
           </div>
         </div>
 
         <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
           <div className="relative">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]" />
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-(--text-muted)" />
             <input
               type="text"
               value={query}
@@ -262,7 +262,7 @@ export function TransactionsPage() {
       {loading ? (
         <div className="ledger-card space-y-3 p-4">
           {[1, 2, 3, 4].map((i) => (
-            <div key={i} className="h-12 animate-pulse rounded-lg bg-[var(--bg-subtle)]" />
+            <div key={i} className="h-12 animate-pulse rounded-lg bg-(--bg-subtle)" />
           ))}
         </div>
       ) : grouped.length === 0 ? (
@@ -290,22 +290,22 @@ export function TransactionsPage() {
         <div className="space-y-4">
           {grouped.map(([date, list]) => (
             <div key={date} className="ledger-card overflow-hidden">
-              <div className="border-b border-[var(--border-hairline)] bg-[var(--bg-subtle)]/40 px-4 py-2 text-xs font-semibold text-[var(--text-secondary)]">
+              <div className="border-b border-(--border-hairline) bg-(--bg-subtle)/40 px-4 py-2 text-xs font-semibold text-(--text-secondary)">
                 {formatDateGroup(date)}
               </div>
-              <div className="divide-y divide-[var(--border-hairline)]">
+              <div className="divide-y divide-(--border-hairline)">
                 {list.map((tx) => {
                   const Icon = tx.type === 'transfer' ? ArrowLeftRight : getCategoryIcon(tx.category_icon);
                   const amountClass =
                     tx.type === 'income'
-                      ? 'text-[var(--income)]'
+                      ? 'text-(--income)'
                       : tx.type === 'expense'
-                      ? 'text-[var(--text-primary)]'
-                      : 'text-[var(--neutral)]';
+                      ? 'text-(--text-primary)'
+                      : 'text-(--neutral)';
 
                   return (
                     <div key={tx.id} className="flex items-center gap-3 px-4 py-3">
-                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[var(--bg-subtle)] text-[var(--text-secondary)]">
+                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-(--bg-subtle) text-(--text-secondary)">
                         <Icon className="h-4 w-4" strokeWidth={1.75} />
                       </div>
                       <div className="min-w-0 flex-1">
@@ -315,7 +315,7 @@ export function TransactionsPage() {
                               ? `Transfer ke ${tx.to_wallet_name}`
                               : tx.category_name || 'Transaksi')}
                         </p>
-                        <p className="truncate text-xs text-[var(--text-muted)]">
+                        <p className="truncate text-xs text-(--text-muted)">
                           {tx.type === 'transfer'
                             ? `${tx.wallet_name} → ${tx.to_wallet_name}`
                             : `${tx.wallet_name}${tx.category_name ? ` · ${tx.category_name}` : ''}`}
@@ -338,7 +338,7 @@ export function TransactionsPage() {
                               setModalOpen(true);
                             }}
                             aria-label="Edit transaksi"
-                            className="flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
+                            className="flex h-8 w-8 items-center justify-center rounded-lg text-(--text-muted) hover:bg-(--bg-subtle) hover:text-(--text-primary)"
                           >
                             <Pencil className="h-3.5 w-3.5" strokeWidth={1.75} />
                           </button>
@@ -346,7 +346,7 @@ export function TransactionsPage() {
                             type="button"
                             onClick={() => handleDelete(tx)}
                             aria-label="Hapus transaksi"
-                            className="flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-muted)] hover:bg-red-500/10 hover:text-[var(--expense)]"
+                            className="flex h-8 w-8 items-center justify-center rounded-lg text-(--text-muted) hover:bg-red-500/10 hover:text-(--expense)"
                           >
                             <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} />
                           </button>

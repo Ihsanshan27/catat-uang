@@ -15,8 +15,8 @@ function AppRoutes() {
 
   if (loading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[var(--bg-canvas)]">
-        <div className="h-6 w-28 animate-pulse rounded-md bg-[var(--bg-subtle)]" />
+      <div className="flex min-h-screen items-center justify-center bg-(--bg-canvas)">
+        <div className="h-6 w-28 animate-pulse rounded-md bg-(--bg-subtle)" />
       </div>
     );
   }

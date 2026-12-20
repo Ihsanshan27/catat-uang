@@ -72,15 +72,15 @@ export function DashboardPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-[20px] font-semibold tracking-[-0.02em] md:text-[22px]">Ringkasan</h1>
-          <p className="text-xs text-[var(--text-secondary)]">Posisi saldo, arus kas, dan tagihan aktif</p>
+          <p className="text-xs text-(--text-secondary)">Posisi saldo, arus kas, dan tagihan aktif</p>
         </div>
 
-        <div className="inline-flex items-center rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)]">
+        <div className="inline-flex items-center rounded-lg border border-(--border-hairline) bg-(--bg-surface)">
           <button
             type="button"
             onClick={() => setMonth((m) => shiftMonth(m, -1))}
             aria-label="Bulan sebelumnya"
-            className="flex h-9 w-9 items-center justify-center rounded-l-lg text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
+            className="flex h-9 w-9 items-center justify-center rounded-l-lg text-(--text-secondary) hover:bg-(--bg-subtle) hover:text-(--text-primary)"
           >
             <ChevronLeft className="h-4 w-4" strokeWidth={1.75} />
           </button>
@@ -91,7 +91,7 @@ export function DashboardPage() {
             type="button"
             onClick={() => setMonth((m) => shiftMonth(m, 1))}
             aria-label="Bulan berikutnya"
-            className="flex h-9 w-9 items-center justify-center rounded-r-lg text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
+            className="flex h-9 w-9 items-center justify-center rounded-r-lg text-(--text-secondary) hover:bg-(--bg-subtle) hover:text-(--text-primary)"
           >
             <ChevronRight className="h-4 w-4" strokeWidth={1.75} />
           </button>
@@ -103,10 +103,10 @@ export function DashboardPage() {
       {/* Hero Saldo + 4 Metric */}
       {loading && !data ? (
         <div className="space-y-4">
-          <div className="ledger-card h-28 animate-pulse bg-[var(--bg-subtle)]" />
+          <div className="ledger-card h-28 animate-pulse bg-(--bg-subtle)" />
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             {[1, 2, 3, 4].map((i) => (
-              <div key={i} className="ledger-card h-24 animate-pulse bg-[var(--bg-subtle)]" />
+              <div key={i} className="ledger-card h-24 animate-pulse bg-(--bg-subtle)" />
             ))}
           </div>
         </div>
@@ -115,17 +115,17 @@ export function DashboardPage() {
           <section className="ledger-card p-5 md:p-6">
             <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
               <div>
-                <p className="text-[11px] font-medium uppercase tracking-[0.04em] text-[var(--text-muted)]">
+                <p className="text-[11px] font-medium uppercase tracking-[0.04em] text-(--text-muted)">
                   Total Saldo Dompet
                 </p>
                 <p className="mt-2 text-[30px] font-semibold leading-none tracking-[-0.03em] tabular-nums md:text-[36px]">
                   {formatRupiah(data?.totalBalance ?? 0)}
                 </p>
-                <p className="mt-2 text-xs text-[var(--text-secondary)]">
+                <p className="mt-2 text-xs text-(--text-secondary)">
                   Selisih bulan ini:{' '}
                   <span
                     className={`font-semibold tabular-nums ${
-                      netMonth >= 0 ? 'text-[var(--income)]' : 'text-[var(--expense)]'
+                      netMonth >= 0 ? 'text-(--income)' : 'text-(--expense)'
                     }`}
                   >
                     {formatRupiah(netMonth, { signed: true })}
@@ -136,10 +136,10 @@ export function DashboardPage() {
                 {(data?.wallets ?? []).slice(0, 4).map((w) => (
                   <div
                     key={w.id}
-                    className="flex items-center gap-2 rounded-lg bg-[var(--bg-subtle)] px-2.5 py-1.5 text-xs"
+                    className="flex items-center gap-2 rounded-lg bg-(--bg-subtle) px-2.5 py-1.5 text-xs"
                   >
                     <span className="h-2 w-2 rounded-full" style={{ backgroundColor: w.color }} />
-                    <span className="text-[var(--text-secondary)]">{w.name}</span>
+                    <span className="text-(--text-secondary)">{w.name}</span>
                     <span className="font-semibold tabular-nums">{formatRupiahShort(w.balance)}</span>
                   </div>
                 ))}
@@ -179,7 +179,7 @@ export function DashboardPage() {
             <div className="ledger-card p-5 lg:col-span-2">
               <div className="mb-4 flex items-center justify-between">
                 <h2 className="text-sm font-semibold">Arus Kas 6 Bulan</h2>
-                <div className="flex items-center gap-3 text-[11px] font-medium text-[var(--text-secondary)]">
+                <div className="flex items-center gap-3 text-[11px] font-medium text-(--text-secondary)">
                   <span className="flex items-center gap-1.5">
                     <span className="h-2 w-2 rounded-full" style={{ backgroundColor: incomeColor }} />
                     Masuk
@@ -245,12 +245,12 @@ export function DashboardPage() {
                     return (
                       <div key={cat.name} className="space-y-1.5">
                         <div className="flex items-center justify-between gap-2 text-xs">
-                          <span className="truncate font-medium text-[var(--text-primary)]">{cat.name}</span>
-                          <span className="shrink-0 tabular-nums text-[var(--text-secondary)]">
+                          <span className="truncate font-medium text-(--text-primary)">{cat.name}</span>
+                          <span className="shrink-0 tabular-nums text-(--text-secondary)">
                             {formatRupiahShort(cat.total)} · {pct}%
                           </span>
                         </div>
-                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--bg-subtle)]">
+                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-(--bg-subtle)">
                           <div
                             className="h-full rounded-full"
                             style={{ width: `${pct}%`, backgroundColor: cat.color || expenseColor }}
@@ -267,9 +267,9 @@ export function DashboardPage() {
           {/* Recent Transactions & Due Soon Debts */}
           <section className="grid grid-cols-1 gap-4 lg:grid-cols-3">
             <div className="ledger-card overflow-hidden lg:col-span-2">
-              <div className="flex items-center justify-between border-b border-[var(--border-hairline)] px-5 py-3.5">
+              <div className="flex items-center justify-between border-b border-(--border-hairline) px-5 py-3.5">
                 <h2 className="text-sm font-semibold">Transaksi Terakhir</h2>
-                <Link to="/transaksi" className="text-xs font-medium text-[var(--accent)] hover:underline">
+                <Link to="/transaksi" className="text-xs font-medium text-(--accent) hover:underline">
                   Lihat semua
                 </Link>
               </div>
@@ -280,18 +280,18 @@ export function DashboardPage() {
                   description="Tekan tombol Catat Transaksi untuk mulai mencatat arus kas."
                 />
               ) : (
-                <div className="divide-y divide-[var(--border-hairline)]">
+                <div className="divide-y divide-(--border-hairline)">
                   {(data?.recentTransactions ?? []).map((tx) => {
                     const Icon = tx.type === 'transfer' ? ArrowLeftRight : getCategoryIcon(tx.category_icon);
                     const amountClass =
                       tx.type === 'income'
-                        ? 'text-[var(--income)]'
+                        ? 'text-(--income)'
                         : tx.type === 'expense'
-                        ? 'text-[var(--text-primary)]'
-                        : 'text-[var(--neutral)]';
+                        ? 'text-(--text-primary)'
+                        : 'text-(--neutral)';
                     return (
                       <div key={tx.id} className="flex items-center gap-3 px-5 py-3">
-                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[var(--bg-subtle)] text-[var(--text-secondary)]">
+                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-(--bg-subtle) text-(--text-secondary)">
                           <Icon className="h-4 w-4" strokeWidth={1.75} />
                         </div>
                         <div className="min-w-0 flex-1">
@@ -301,7 +301,7 @@ export function DashboardPage() {
                                 ? `Transfer ke ${tx.to_wallet_name}`
                                 : tx.category_name || 'Transaksi')}
                           </p>
-                          <p className="truncate text-xs text-[var(--text-muted)]">
+                          <p className="truncate text-xs text-(--text-muted)">
                             {formatDateShort(tx.tx_date)} ·{' '}
                             {tx.type === 'transfer'
                               ? `${tx.wallet_name} → ${tx.to_wallet_name}`
@@ -323,9 +323,9 @@ export function DashboardPage() {
             </div>
 
             <div className="ledger-card overflow-hidden">
-              <div className="flex items-center justify-between border-b border-[var(--border-hairline)] px-5 py-3.5">
+              <div className="flex items-center justify-between border-b border-(--border-hairline) px-5 py-3.5">
                 <h2 className="text-sm font-semibold">Jatuh Tempo Terdekat</h2>
-                <Link to="/hutang" className="text-xs font-medium text-[var(--accent)] hover:underline">
+                <Link to="/hutang" className="text-xs font-medium text-(--accent) hover:underline">
                   Kelola
                 </Link>
               </div>
@@ -336,7 +336,7 @@ export function DashboardPage() {
                   description="Semua hutang & piutang bertanggal sudah aman."
                 />
               ) : (
-                <div className="divide-y divide-[var(--border-hairline)]">
+                <div className="divide-y divide-(--border-hairline)">
                   {(data?.dueSoon ?? []).map((item) => {
                     const remaining = item.amount - item.paid_amount;
                     const overdue = isOverdue(item.due_date, item.status);
@@ -347,23 +347,23 @@ export function DashboardPage() {
                           <p className="truncate text-sm font-medium">{item.person_name}</p>
                           <span
                             className={`shrink-0 text-xs font-semibold tabular-nums ${
-                              item.direction === 'debt' ? 'text-[var(--expense)]' : 'text-[var(--income)]'
+                              item.direction === 'debt' ? 'text-(--expense)' : 'text-(--income)'
                             }`}
                           >
                             {formatRupiah(remaining)}
                           </span>
                         </div>
                         <div className="mt-1 flex items-center justify-between gap-2 text-[11px]">
-                          <span className="text-[var(--text-muted)]">
+                          <span className="text-(--text-muted)">
                             {item.direction === 'debt' ? 'Hutang saya' : 'Piutang'}
                           </span>
                           <span
                             className={`font-medium tabular-nums ${
                               overdue
-                                ? 'text-[var(--expense)]'
+                                ? 'text-(--expense)'
                                 : days <= 7
-                                ? 'text-[var(--warning)]'
-                                : 'text-[var(--text-muted)]'
+                                ? 'text-(--warning)'
+                                : 'text-(--text-muted)'
                             }`}
                           >
                             {overdue
@@ -399,17 +399,17 @@ function KpiCard({
 }) {
   const toneClass =
     tone === 'income'
-      ? 'text-[var(--income)]'
+      ? 'text-(--income)'
       : tone === 'expense'
-      ? 'text-[var(--expense)]'
+      ? 'text-(--expense)'
       : tone === 'warning'
-      ? 'text-[var(--warning)]'
-      : 'text-[var(--text-secondary)]';
+      ? 'text-(--warning)'
+      : 'text-(--text-secondary)';
 
   return (
     <div className="ledger-card p-4">
       <div className="flex items-center justify-between gap-2">
-        <span className="text-[11px] font-medium uppercase tracking-[0.04em] text-[var(--text-muted)]">
+        <span className="text-[11px] font-medium uppercase tracking-[0.04em] text-(--text-muted)">
           {label}
         </span>
         <Icon className={`h-4 w-4 ${toneClass}`} strokeWidth={1.75} />
