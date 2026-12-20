@@ -1,0 +1,291 @@
+import { useDroppable } from '@dnd-kit/core';
+import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
+import { CSS } from '@dnd-kit/utilities';
+import {
+  Calendar,
+  CheckCircle2,
+  Copy,
+  GripVertical,
+  History,
+  Pencil,
+  Trash2,
+} from 'lucide-react';
+import { formatDateShort, formatRupiah, isOverdue } from '../lib/format';
+import type { Debt } from '../types';
+
+interface DebtCardContentProps {
+  item: Debt;
+  isKanban?: boolean;
+  isDragging?: boolean;
+  isOverlay?: boolean;
+  dragHandleProps?: Record<string, unknown>;
+  onPay?: (debt: Debt) => void;
+  onDuplicate?: (debt: Debt) => void;
+  onEdit?: (debt: Debt) => void;
+  onDelete?: (debt: Debt) => void;
+}
+
+export function DebtCardContent({
+  item,
+  isKanban = false,
+  isDragging = false,
+  isOverlay = false,
+  dragHandleProps,
+  onPay,
+  onDuplicate,
+  onEdit,
+  onDelete,
+}: DebtCardContentProps) {
+  const remaining = Math.max(0, item.amount - item.paid_amount);
+  const pct = item.amount > 0 ? Math.min(100, Math.round((item.paid_amount / item.amount) * 100)) : 0;
+  const overdue = isOverdue(item.due_date, item.status);
+
+  let badgeLabel = 'Belum Lunas';
+  let badgeClass = 'bg-slate-500/10 text-(--neutral)';
+  if (item.status === 'paid') {
+    badgeLabel = 'Lunas';
+    badgeClass = 'bg-emerald-500/10 text-(--income)';
+  } else if (overdue) {
+    badgeLabel = 'Jatuh Tempo';
+    badgeClass = 'bg-red-500/10 text-(--expense)';
+  } else if (item.status === 'partial') {
+    badgeLabel = 'Cicilan';
+    badgeClass = 'bg-amber-500/10 text-(--warning)';
+  }
+
+  return (
+    <div
+      className={`ledger-card flex flex-col justify-between p-4 select-none transition-shadow ${
+        isDragging ? 'opacity-35' : ''
+      } ${isOverlay ? 'shadow-lg ring-1 ring-(--accent)/40 cursor-grabbing' : ''}`}
+    >
+      <div>
+        <div className="flex items-start justify-between gap-2">
+          <div className="flex min-w-0 items-start gap-1.5">
+            {dragHandleProps ? (
+              <button
+                type="button"
+                aria-label={`Geser ${item.person_name}`}
+                className="mt-0.5 flex h-5 w-5 shrink-0 cursor-grab touch-none items-center justify-center rounded text-(--text-muted) hover:bg-(--bg-subtle) hover:text-(--text-primary) active:cursor-grabbing"
+                {...dragHandleProps}
+              >
+                <GripVertical className="h-4 w-4" strokeWidth={1.75} />
+              </button>
+            ) : (
+              <GripVertical
+                className="mt-0.5 h-4 w-4 shrink-0 text-(--text-muted)"
+                strokeWidth={1.75}
+                aria-hidden="true"
+              />
+            )}
+            <div className="min-w-0">
+              <h3 className="truncate text-sm font-semibold">{item.person_name}</h3>
+              {item.due_date && (
+                <p className="mt-0.5 flex items-center gap-1 text-xs text-(--text-muted) tabular-nums">
+                  <Calendar className="h-3 w-3 shrink-0" strokeWidth={1.75} />
+                  {isKanban ? formatDateShort(item.due_date) : `Jatuh tempo ${formatDateShort(item.due_date)}`}
+                </p>
+              )}
+            </div>
+          </div>
+          {(!isKanban || overdue) && (
+            <span className={`shrink-0 rounded-md px-2 py-0.5 text-[11px] font-semibold ${badgeClass}`}>
+              {badgeLabel}
+            </span>
+          )}
+        </div>
+
+        <div className="mt-3 flex items-baseline justify-between gap-2">
+          <span className="text-lg font-semibold tracking-[-0.02em] tabular-nums">
+            {formatRupiah(remaining)}
+          </span>
+          <span className="text-xs text-(--text-muted) tabular-nums">dari {formatRupiah(item.amount)}</span>
+        </div>
+
+        <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-(--bg-subtle)">
+          <div
+            className="h-full rounded-full transition-all"
+            style={{
+              width: `${pct}%`,
+              backgroundColor: item.status === 'paid' ? 'var(--income)' : 'var(--accent)',
+            }}
+          />
+        </div>
+
+        {item.note && <p className="mt-2.5 line-clamp-2 text-xs text-(--text-secondary)">{item.note}</p>}
+      </div>
+
+      <div className="mt-4 flex items-center justify-between gap-2 border-t border-(--border-hairline) pt-3">
+        <button
+          type="button"
+          onClick={() => onPay?.(item)}
+          className={
+            item.status === 'paid'
+              ? 'btn-secondary !min-h-[34px] px-2.5 text-xs'
+              : 'btn-primary !min-h-[34px] px-2.5 text-xs'
+          }
+        >
+          {item.status === 'paid' ? (
+            <>
+              <History className="h-3.5 w-3.5" strokeWidth={1.75} />
+              Riwayat
+            </>
+          ) : (
+            <>
+              <CheckCircle2 className="h-3.5 w-3.5" strokeWidth={1.75} />
+              {isKanban ? 'Bayar' : item.direction === 'debt' ? 'Bayar Cicilan' : 'Terima Bayar'}
+            </>
+          )}
+        </button>
+
+        <div className="flex items-center gap-0.5">
+          <button
+            type="button"
+            onClick={() => onDuplicate?.(item)}
+            title="Duplikat"
+            aria-label={`Duplikat ${item.person_name}`}
+            className="flex h-8 w-8 items-center justify-center rounded-lg text-(--text-muted) hover:bg-(--bg-subtle) hover:text-(--text-primary)"
+          >
+            <Copy className="h-3.5 w-3.5" strokeWidth={1.75} />
+          </button>
+          <button
+            type="button"
+            onClick={() => onEdit?.(item)}
+            title="Edit"
+            aria-label={`Edit ${item.person_name}`}
+            className="flex h-8 w-8 items-center justify-center rounded-lg text-(--text-muted) hover:bg-(--bg-subtle) hover:text-(--text-primary)"
+          >
+            <Pencil className="h-3.5 w-3.5" strokeWidth={1.75} />
+          </button>
+          <button
+            type="button"
+            onClick={() => onDelete?.(item)}
+            title="Hapus"
+            aria-label={`Hapus ${item.person_name}`}
+            className="flex h-8 w-8 items-center justify-center rounded-lg text-(--text-muted) hover:bg-red-500/10 hover:text-(--expense)"
+          >
+            <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} />
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+interface SortableDebtCardProps {
+  item: Debt;
+  isKanban?: boolean;
+  onPay: (debt: Debt) => void;
+  onDuplicate: (debt: Debt) => void;
+  onEdit: (debt: Debt) => void;
+  onDelete: (debt: Debt) => void;
+}
+
+export function SortableDebtCard({
+  item,
+  isKanban = false,
+  onPay,
+  onDuplicate,
+  onEdit,
+  onDelete,
+}: SortableDebtCardProps) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+    id: item.id,
+    data: { type: 'debt', status: item.status },
+  });
+
+  const style = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+  };
+
+  return (
+    <div ref={setNodeRef} style={style}>
+      <DebtCardContent
+        item={item}
+        isKanban={isKanban}
+        isDragging={isDragging}
+        dragHandleProps={{ ...attributes, ...listeners }}
+        onPay={onPay}
+        onDuplicate={onDuplicate}
+        onEdit={onEdit}
+        onDelete={onDelete}
+      />
+    </div>
+  );
+}
+
+interface DroppableKanbanColumnProps {
+  id: Debt['status'];
+  label: string;
+  dotClass: string;
+  items: Debt[];
+  total: number;
+  onPay: (debt: Debt) => void;
+  onDuplicate: (debt: Debt) => void;
+  onEdit: (debt: Debt) => void;
+  onDelete: (debt: Debt) => void;
+}
+
+export function DroppableKanbanColumn({
+  id,
+  label,
+  dotClass,
+  items,
+  total,
+  onPay,
+  onDuplicate,
+  onEdit,
+  onDelete,
+}: DroppableKanbanColumnProps) {
+  const { setNodeRef, isOver } = useDroppable({
+    id: `column-${id}`,
+    data: { type: 'column', status: id },
+  });
+
+  return (
+    <div
+      ref={setNodeRef}
+      className={`flex min-h-[240px] flex-col rounded-xl border p-3 transition-colors ${
+        isOver
+          ? 'border-dashed border-(--accent) bg-(--bg-subtle)'
+          : 'border-(--border-hairline) bg-(--bg-subtle)/40'
+      }`}
+    >
+      <div className="mb-3 flex items-center justify-between gap-2 px-1">
+        <div className="flex items-center gap-2">
+          <span className={`h-2 w-2 rounded-full ${dotClass}`} />
+          <h2 className="text-xs font-semibold uppercase tracking-[0.04em] text-(--text-secondary)">{label}</h2>
+          <span className="rounded-md bg-(--bg-surface) px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-(--text-muted)">
+            {items.length}
+          </span>
+        </div>
+        <span className="text-[11px] font-semibold tabular-nums text-(--text-secondary)">
+          {formatRupiah(total)}
+        </span>
+      </div>
+
+      <SortableContext items={items.map((d) => d.id)} strategy={verticalListSortingStrategy}>
+        {items.length === 0 ? (
+          <div className="flex flex-1 items-center justify-center rounded-lg border border-dashed border-(--border-hairline) px-3 py-8 text-center text-xs text-(--text-muted)">
+            Geser kartu ke sini
+          </div>
+        ) : (
+          <div className="space-y-3">
+            {items.map((item) => (
+              <SortableDebtCard
+                key={item.id}
+                item={item}
+                isKanban
+                onPay={onPay}
+                onDuplicate={onDuplicate}
+                onEdit={onEdit}
+                onDelete={onDelete}
+              />
+            ))}
+          </div>
+        )}
+      </SortableContext>
+    </div>
+  );
+}

@@ -1,17 +1,25 @@
-import { useCallback, useEffect, useMemo, useState, type DragEvent, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
-  Calendar,
+  DndContext,
+  DragOverlay,
+  PointerSensor,
+  TouchSensor,
+  closestCenter,
+  closestCorners,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+  type DragOverEvent,
+  type DragStartEvent,
+} from '@dnd-kit/core';
+import { SortableContext, arrayMove, rectSortingStrategy } from '@dnd-kit/sortable';
+import {
   CalendarDays,
-  CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Columns3,
-  Copy,
-  GripVertical,
   HandCoins,
-  History,
   LayoutGrid,
-  Pencil,
   Plus,
   Trash2,
 } from 'lucide-react';
@@ -36,6 +44,11 @@ import type { Debt, DebtPayment, Wallet } from '../types';
 import { AmountInput } from '../components/AmountInput';
 import { Modal } from '../components/Modal';
 import { EmptyState, ErrorBanner } from '../components/StateViews';
+import {
+  DebtCardContent,
+  DroppableKanbanColumn,
+  SortableDebtCard,
+} from '../components/SortableDebtCard';
 
 const KANBAN_COLUMNS: Array<{ id: Debt['status']; label: string; dotClass: string }> = [
   { id: 'unpaid', label: 'Belum Lunas', dotClass: 'bg-slate-400' },
@@ -56,10 +69,19 @@ export function DebtsPage() {
   });
   const [calMonth, setCalMonth] = useState(currentMonthISO());
   const [selectedDate, setSelectedDate] = useState(todayISO());
-  const [draggingId, setDraggingId] = useState<string | null>(null);
-  const [dragOverCol, setDragOverCol] = useState<Debt['status'] | null>(null);
-  const [dragOverCardId, setDragOverCardId] = useState<string | null>(null);
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const dragSnapshotRef = useRef<Debt[] | null>(null);
   const [debts, setDebts] = useState<Debt[]>([]);
+
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 180, tolerance: 6 } })
+  );
+
+  const activeDebt = useMemo(
+    () => (activeId ? debts.find((d) => d.id === activeId) ?? null : null),
+    [activeId, debts]
+  );
   const [wallets, setWallets] = useState<Wallet[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -323,10 +345,8 @@ export function DebtsPage() {
   const persistReorder = async (
     nextList: Debt[],
     prevList: Debt[],
-    movedId: string,
-    newStatus?: Debt['status']
+    statusUpdates: Map<string, Debt['status']>
   ) => {
-    setDebts(nextList);
     try {
       await api('/api/debts/reorder', {
         method: 'POST',
@@ -334,7 +354,7 @@ export function DebtsPage() {
           items: nextList.map((d, idx) => ({
             id: d.id,
             sort_order: idx,
-            ...(d.id === movedId && newStatus ? { status: newStatus } : {}),
+            ...(statusUpdates.has(d.id) ? { status: statusUpdates.get(d.id) } : {}),
           })),
         }),
       });
@@ -344,253 +364,133 @@ export function DebtsPage() {
     }
   };
 
-  const handleReorderOntoCard = async (draggedId: string, targetId: string) => {
-    if (!draggedId || !targetId || draggedId === targetId) return;
-    const fromIdx = debts.findIndex((d) => d.id === draggedId);
-    const toIdx = debts.findIndex((d) => d.id === targetId);
-    if (fromIdx === -1 || toIdx === -1) return;
+  const applyStatusPaidAmount = (debt: Debt, nextStatus: Debt['status']): Debt => ({
+    ...debt,
+    status: nextStatus,
+    paid_amount:
+      nextStatus === 'paid'
+        ? debt.amount
+        : nextStatus === 'unpaid'
+        ? 0
+        : debt.paid_amount >= debt.amount
+        ? Math.max(0, debt.amount - 1)
+        : debt.paid_amount,
+  });
 
-    const prevDebts = debts;
-    const dragged = debts[fromIdx];
-    const target = debts[toIdx];
-    const statusChanged = viewMode === 'kanban' && dragged.status !== target.status;
+  const handleDragStart = (event: DragStartEvent) => {
+    setActiveId(String(event.active.id));
+    dragSnapshotRef.current = debts;
+  };
 
-    const updatedDragged: Debt = statusChanged
-      ? {
-          ...dragged,
-          status: target.status,
-          paid_amount:
-            target.status === 'paid'
-              ? dragged.amount
-              : target.status === 'unpaid'
-              ? 0
-              : dragged.paid_amount >= dragged.amount
-              ? Math.max(0, dragged.amount - 1)
-              : dragged.paid_amount,
-        }
-      : dragged;
+  const handleDragOverKanban = (event: DragOverEvent) => {
+    const { active, over } = event;
+    if (!over) return;
+    const activeDebtId = String(active.id);
+    const overId = String(over.id);
+    if (activeDebtId === overId) return;
 
-    const nextList = [...debts];
-    nextList.splice(fromIdx, 1);
-    const insertIdx = nextList.findIndex((d) => d.id === targetId);
-    nextList.splice(insertIdx === -1 ? nextList.length : insertIdx, 0, updatedDragged);
+    setDebts((prev) => {
+      const activeIdx = prev.findIndex((d) => d.id === activeDebtId);
+      if (activeIdx === -1) return prev;
+      const activeItem = prev[activeIdx];
 
-    const indexed = nextList.map((d, i) => ({ ...d, sort_order: i }));
-    await persistReorder(indexed, prevDebts, draggedId, statusChanged ? target.status : undefined);
+      const overData = over.data.current as { type?: string; status?: Debt['status'] } | undefined;
+      let targetStatus: Debt['status'] | null = null;
+      if (overData?.type === 'column' && overData.status) {
+        targetStatus = overData.status;
+      } else if (overId.startsWith('column-')) {
+        targetStatus = overId.replace('column-', '') as Debt['status'];
+      } else {
+        const overItem = prev.find((d) => d.id === overId);
+        if (overItem) targetStatus = overItem.status;
+      }
+
+      if (!targetStatus) return prev;
+
+      if (activeItem.status !== targetStatus) {
+        const updatedItem = applyStatusPaidAmount(activeItem, targetStatus);
+        const without = prev.filter((d) => d.id !== activeDebtId);
+        const overIdx = without.findIndex((d) => d.id === overId);
+        const insertIdx = overIdx === -1 ? without.length : overIdx;
+        without.splice(insertIdx, 0, updatedItem);
+        return without;
+      }
+
+      const overIdx = prev.findIndex((d) => d.id === overId);
+      if (overIdx !== -1 && activeIdx !== overIdx) {
+        return arrayMove(prev, activeIdx, overIdx);
+      }
+      return prev;
+    });
+  };
+
+  const handleDragEndGrid = async (event: DragEndEvent) => {
+    const { active, over } = event;
+    const snapshot = dragSnapshotRef.current ?? debts;
+    setActiveId(null);
+    dragSnapshotRef.current = null;
+    if (!over || active.id === over.id) return;
+
+    const oldIdx = debts.findIndex((d) => d.id === String(active.id));
+    const newIdx = debts.findIndex((d) => d.id === String(over.id));
+    if (oldIdx === -1 || newIdx === -1) return;
+
+    const nextList = arrayMove(debts, oldIdx, newIdx).map((d, i) => ({ ...d, sort_order: i }));
+    setDebts(nextList);
+    await persistReorder(nextList, snapshot, new Map());
+    toast('Urutan kartu diperbarui');
+  };
+
+  const handleDragEndKanban = async (event: DragEndEvent) => {
+    const { active, over } = event;
+    const snapshot = dragSnapshotRef.current ?? debts;
+    setActiveId(null);
+    dragSnapshotRef.current = null;
+    if (!over) {
+      setDebts(snapshot);
+      return;
+    }
+
+    const activeDebtId = String(active.id);
+    const prevItem = snapshot.find((d) => d.id === activeDebtId);
+    const currItem = debts.find((d) => d.id === activeDebtId);
+    if (!prevItem || !currItem) return;
+
+    const orderChanged = snapshot.some((d, i) => debts[i]?.id !== d.id);
+    const statusChanged = prevItem.status !== currItem.status;
+    if (!orderChanged && !statusChanged) return;
+
+    const indexed = debts.map((d, i) => ({ ...d, sort_order: i }));
+    const statusUpdates = new Map<string, Debt['status']>();
+    if (statusChanged) statusUpdates.set(activeDebtId, currItem.status);
+
+    setDebts(indexed);
+    await persistReorder(indexed, snapshot, statusUpdates);
+
     if (statusChanged) {
-      const label = KANBAN_COLUMNS.find((c) => c.id === target.status)?.label ?? target.status;
+      const label = KANBAN_COLUMNS.find((c) => c.id === currItem.status)?.label ?? currItem.status;
       toast(`Dipindah ke ${label}`);
     } else {
       toast('Urutan kartu diperbarui');
     }
   };
 
-  const handleMoveStatus = async (debtId: string, targetStatus: Debt['status']) => {
-    const current = debts.find((d) => d.id === debtId);
-    if (!current || current.status === targetStatus) return;
-
-    const prevDebts = debts;
-    const optimisticPaid =
-      targetStatus === 'paid'
-        ? current.amount
-        : targetStatus === 'unpaid'
-        ? 0
-        : current.paid_amount >= current.amount
-        ? Math.max(0, current.amount - 1)
-        : current.paid_amount;
-
-    const updated: Debt = { ...current, status: targetStatus, paid_amount: optimisticPaid };
-    const without = debts.filter((d) => d.id !== debtId);
-    const nextList = [...without, updated].map((d, i) => ({ ...d, sort_order: i }));
-
-    await persistReorder(nextList, prevDebts, debtId, targetStatus);
-    const label = KANBAN_COLUMNS.find((c) => c.id === targetStatus)?.label ?? targetStatus;
-    toast(`Dipindah ke ${label}`);
+  const handleDragCancel = () => {
+    if (dragSnapshotRef.current) setDebts(dragSnapshotRef.current);
+    setActiveId(null);
+    dragSnapshotRef.current = null;
   };
 
-  const onDragStartCard = (e: DragEvent, id: string) => {
-    setDraggingId(id);
-    e.dataTransfer.effectAllowed = 'move';
-    e.dataTransfer.setData('text/plain', id);
-  };
-
-  const onDragEndCard = () => {
-    setDraggingId(null);
-    setDragOverCol(null);
-    setDragOverCardId(null);
-  };
-
-  const onDragOverCard = (e: DragEvent, cardId: string) => {
-    e.preventDefault();
-    e.stopPropagation();
-    e.dataTransfer.dropEffect = 'move';
-    if (draggingId && draggingId !== cardId && dragOverCardId !== cardId) {
-      setDragOverCardId(cardId);
-    }
-  };
-
-  const onDropOnCard = (e: DragEvent, targetId: string) => {
-    e.preventDefault();
-    e.stopPropagation();
-    const id = e.dataTransfer.getData('text/plain') || draggingId;
-    setDragOverCol(null);
-    setDragOverCardId(null);
-    setDraggingId(null);
-    if (id && id !== targetId) {
-      handleReorderOntoCard(id, targetId);
-    }
-  };
-
-  const onDropColumn = (e: DragEvent, status: Debt['status']) => {
-    e.preventDefault();
-    const id = e.dataTransfer.getData('text/plain') || draggingId;
-    setDragOverCol(null);
-    setDragOverCardId(null);
-    setDraggingId(null);
-    if (id) handleMoveStatus(id, status);
-  };
-
-  const renderDebtCard = (item: Debt, isKanban = false) => {
-    const remaining = Math.max(0, item.amount - item.paid_amount);
-    const pct = item.amount > 0 ? Math.min(100, Math.round((item.paid_amount / item.amount) * 100)) : 0;
-    const overdue = isOverdue(item.due_date, item.status);
-
-    let badgeLabel = 'Belum Lunas';
-    let badgeClass = 'bg-slate-500/10 text-(--neutral)';
-    if (item.status === 'paid') {
-      badgeLabel = 'Lunas';
-      badgeClass = 'bg-emerald-500/10 text-(--income)';
-    } else if (overdue) {
-      badgeLabel = 'Jatuh Tempo';
-      badgeClass = 'bg-red-500/10 text-(--expense)';
-    } else if (item.status === 'partial') {
-      badgeLabel = 'Cicilan';
-      badgeClass = 'bg-amber-500/10 text-(--warning)';
-    }
-
-    return (
-      <div
-        key={item.id}
-        draggable
-        onDragStart={(e) => onDragStartCard(e, item.id)}
-        onDragEnd={onDragEndCard}
-        onDragOver={(e) => onDragOverCard(e, item.id)}
-        onDragLeave={() => {
-          if (dragOverCardId === item.id) setDragOverCardId(null);
-        }}
-        onDrop={(e) => onDropOnCard(e, item.id)}
-        className={`ledger-card flex cursor-grab flex-col justify-between p-4 transition-all active:cursor-grabbing ${
-          draggingId === item.id ? 'opacity-40' : ''
-        } ${
-          dragOverCardId === item.id ? 'ring-2 ring-(--accent) ring-offset-2 ring-offset-(--bg-canvas)' : ''
-        }`}
-      >
-        <div>
-          <div className="flex items-start justify-between gap-2">
-            <div className="flex min-w-0 items-start gap-1.5">
-              <GripVertical
-                className="mt-0.5 h-4 w-4 shrink-0 text-(--text-muted)"
-                strokeWidth={1.75}
-                aria-hidden="true"
-              />
-              <div className="min-w-0">
-                <h3 className="truncate text-sm font-semibold">{item.person_name}</h3>
-                {item.due_date && (
-                  <p className="mt-0.5 flex items-center gap-1 text-xs text-(--text-muted) tabular-nums">
-                    <Calendar className="h-3 w-3 shrink-0" strokeWidth={1.75} />
-                    {isKanban ? formatDateShort(item.due_date) : `Jatuh tempo ${formatDateShort(item.due_date)}`}
-                  </p>
-                )}
-              </div>
-            </div>
-            {(!isKanban || overdue) && (
-              <span className={`shrink-0 rounded-md px-2 py-0.5 text-[11px] font-semibold ${badgeClass}`}>
-                {badgeLabel}
-              </span>
-            )}
-          </div>
-
-          <div className="mt-3 flex items-baseline justify-between gap-2">
-            <span className="text-lg font-semibold tracking-[-0.02em] tabular-nums">
-              {formatRupiah(remaining)}
-            </span>
-            <span className="text-xs text-(--text-muted) tabular-nums">
-              dari {formatRupiah(item.amount)}
-            </span>
-          </div>
-
-          <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-(--bg-subtle)">
-            <div
-              className="h-full rounded-full transition-all"
-              style={{
-                width: `${pct}%`,
-                backgroundColor: item.status === 'paid' ? 'var(--income)' : 'var(--accent)',
-              }}
-            />
-          </div>
-
-          {item.note && (
-            <p className="mt-2.5 line-clamp-2 text-xs text-(--text-secondary)">{item.note}</p>
-          )}
-        </div>
-
-        <div className="mt-4 flex items-center justify-between gap-2 border-t border-(--border-hairline) pt-3">
-          <div className="flex items-center gap-1">
-            <button
-              type="button"
-              onClick={() => openPaymentModal(item)}
-              className={
-                item.status === 'paid'
-                  ? 'btn-secondary !min-h-[34px] px-2.5 text-xs'
-                  : 'btn-primary !min-h-[34px] px-2.5 text-xs'
-              }
-            >
-              {item.status === 'paid' ? (
-                <>
-                  <History className="h-3.5 w-3.5" strokeWidth={1.75} />
-                  Riwayat
-                </>
-              ) : (
-                <>
-                  <CheckCircle2 className="h-3.5 w-3.5" strokeWidth={1.75} />
-                  {isKanban ? 'Bayar' : item.direction === 'debt' ? 'Bayar Cicilan' : 'Terima Bayar'}
-                </>
-              )}
-            </button>
-          </div>
-          <div className="flex items-center gap-0.5">
-            <button
-              type="button"
-              onClick={() => handleDuplicateDebt(item)}
-              title="Duplikat"
-              aria-label={`Duplikat ${item.person_name}`}
-              className="flex h-8 w-8 items-center justify-center rounded-lg text-(--text-muted) hover:bg-(--bg-subtle) hover:text-(--text-primary)"
-            >
-              <Copy className="h-3.5 w-3.5" strokeWidth={1.75} />
-            </button>
-            <button
-              type="button"
-              onClick={() => openEditDebt(item)}
-              title="Edit"
-              aria-label={`Edit ${item.person_name}`}
-              className="flex h-8 w-8 items-center justify-center rounded-lg text-(--text-muted) hover:bg-(--bg-subtle) hover:text-(--text-primary)"
-            >
-              <Pencil className="h-3.5 w-3.5" strokeWidth={1.75} />
-            </button>
-            <button
-              type="button"
-              onClick={() => handleDeleteDebt(item)}
-              title="Hapus"
-              aria-label={`Hapus ${item.person_name}`}
-              className="flex h-8 w-8 items-center justify-center rounded-lg text-(--text-muted) hover:bg-red-500/10 hover:text-(--expense)"
-            >
-              <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} />
-            </button>
-          </div>
-        </div>
-      </div>
-    );
-  };
+  const renderStaticCard = (item: Debt) => (
+    <DebtCardContent
+      key={item.id}
+      item={item}
+      onPay={openPaymentModal}
+      onDuplicate={handleDuplicateDebt}
+      onEdit={openEditDebt}
+      onDelete={handleDeleteDebt}
+    />
+  );
 
   return (
     <div className="space-y-5">
@@ -868,7 +768,7 @@ export function DebtsPage() {
               </div>
             ) : (
               <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-                {selectedDateDebts.map((item) => renderDebtCard(item, false))}
+                {selectedDateDebts.map(renderStaticCard)}
               </div>
             )}
           </div>
@@ -885,70 +785,73 @@ export function DebtsPage() {
                 </span>
               </div>
               <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-                {undatedDebts.map((item) => renderDebtCard(item, false))}
+                {undatedDebts.map(renderStaticCard)}
               </div>
             </div>
           )}
         </div>
       ) : viewMode === 'kanban' ? (
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-          {KANBAN_COLUMNS.map((col) => {
-            const colItems = debts.filter((d) => d.status === col.id);
-            const colTotal = colItems.reduce(
-              (sum, d) => sum + (col.id === 'paid' ? d.amount : Math.max(0, d.amount - d.paid_amount)),
-              0
-            );
-            const isOver = dragOverCol === col.id;
-            return (
-              <div
-                key={col.id}
-                onDragOver={(e) => {
-                  e.preventDefault();
-                  e.dataTransfer.dropEffect = 'move';
-                  if (dragOverCol !== col.id) setDragOverCol(col.id);
-                }}
-                onDragLeave={(e) => {
-                  if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
-                    setDragOverCol(null);
-                  }
-                }}
-                onDrop={(e) => onDropColumn(e, col.id)}
-                className={`flex min-h-[220px] flex-col rounded-xl border p-3 transition-colors ${
-                  isOver
-                    ? 'border-dashed border-(--accent) bg-(--bg-subtle)'
-                    : 'border-(--border-hairline) bg-(--bg-subtle)/40'
-                }`}
-              >
-                <div className="mb-3 flex items-center justify-between gap-2 px-1">
-                  <div className="flex items-center gap-2">
-                    <span className={`h-2 w-2 rounded-full ${col.dotClass}`} />
-                    <h2 className="text-xs font-semibold uppercase tracking-[0.04em] text-(--text-secondary)">
-                      {col.label}
-                    </h2>
-                    <span className="rounded-md bg-(--bg-surface) px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-(--text-muted)">
-                      {colItems.length}
-                    </span>
-                  </div>
-                  <span className="text-[11px] font-semibold tabular-nums text-(--text-secondary)">
-                    {formatRupiah(colTotal)}
-                  </span>
-                </div>
-
-                {colItems.length === 0 ? (
-                  <div className="flex flex-1 items-center justify-center rounded-lg border border-dashed border-(--border-hairline) px-3 py-8 text-center text-xs text-(--text-muted)">
-                    Geser kartu ke sini
-                  </div>
-                ) : (
-                  <div className="space-y-3">{colItems.map((item) => renderDebtCard(item, true))}</div>
-                )}
-              </div>
-            );
-          })}
-        </div>
+        <DndContext
+          sensors={sensors}
+          collisionDetection={closestCorners}
+          onDragStart={handleDragStart}
+          onDragOver={handleDragOverKanban}
+          onDragEnd={handleDragEndKanban}
+          onDragCancel={handleDragCancel}
+        >
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+            {KANBAN_COLUMNS.map((col) => {
+              const colItems = debts.filter((d) => d.status === col.id);
+              const colTotal = colItems.reduce(
+                (sum, d) => sum + (col.id === 'paid' ? d.amount : Math.max(0, d.amount - d.paid_amount)),
+                0
+              );
+              return (
+                <DroppableKanbanColumn
+                  key={col.id}
+                  id={col.id}
+                  label={col.label}
+                  dotClass={col.dotClass}
+                  items={colItems}
+                  total={colTotal}
+                  onPay={openPaymentModal}
+                  onDuplicate={handleDuplicateDebt}
+                  onEdit={openEditDebt}
+                  onDelete={handleDeleteDebt}
+                />
+              );
+            })}
+          </div>
+          <DragOverlay>
+            {activeDebt ? <DebtCardContent item={activeDebt} isKanban isOverlay /> : null}
+          </DragOverlay>
+        </DndContext>
       ) : (
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-          {debts.map((item) => renderDebtCard(item, false))}
-        </div>
+        <DndContext
+          sensors={sensors}
+          collisionDetection={closestCenter}
+          onDragStart={handleDragStart}
+          onDragEnd={handleDragEndGrid}
+          onDragCancel={handleDragCancel}
+        >
+          <SortableContext items={debts.map((d) => d.id)} strategy={rectSortingStrategy}>
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+              {debts.map((item) => (
+                <SortableDebtCard
+                  key={item.id}
+                  item={item}
+                  onPay={openPaymentModal}
+                  onDuplicate={handleDuplicateDebt}
+                  onEdit={openEditDebt}
+                  onDelete={handleDeleteDebt}
+                />
+              ))}
+            </div>
+          </SortableContext>
+          <DragOverlay>
+            {activeDebt ? <DebtCardContent item={activeDebt} isOverlay /> : null}
+          </DragOverlay>
+        </DndContext>
       )}
 
       {/* Create / Edit Debt Modal */}
