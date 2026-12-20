@@ -13,6 +13,8 @@ import {
 } from 'lucide-react';
 import { api } from '../lib/api';
 import {
+  DAY_LABELS,
+  buildCalendarDays,
   currentMonthISO,
   formatDateGroup,
   formatMonthLabel,
@@ -26,43 +28,6 @@ import { useToast } from '../context/ToastContext';
 import type { Category, Transaction, Wallet } from '../types';
 import { EmptyState, ErrorBanner } from '../components/StateViews';
 import { TransactionModal } from '../components/TransactionModal';
-
-const DAY_LABELS = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'];
-
-function buildCalendarDays(monthISO: string): Array<{ date: string; day: number; inMonth: boolean }> {
-  const [y, m] = monthISO.split('-').map(Number);
-  const firstDay = new Date(y, m - 1, 1);
-  // Convert Sunday=0..Saturday=6 -> Monday=0..Sunday=6
-  const startOffset = (firstDay.getDay() + 6) % 7;
-  const daysInMonth = new Date(y, m, 0).getDate();
-  const prevMonthDays = new Date(y, m - 1, 0).getDate();
-
-  const cells: Array<{ date: string; day: number; inMonth: boolean }> = [];
-
-  for (let i = startOffset - 1; i >= 0; i--) {
-    const day = prevMonthDays - i;
-    const d = new Date(y, m - 2, day);
-    const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-    cells.push({ date: iso, day, inMonth: false });
-  }
-
-  for (let day = 1; day <= daysInMonth; day++) {
-    const iso = `${y}-${String(m).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-    cells.push({ date: iso, day, inMonth: true });
-  }
-
-  const remainder = cells.length % 7;
-  if (remainder !== 0) {
-    const fill = 7 - remainder;
-    for (let day = 1; day <= fill; day++) {
-      const d = new Date(y, m, day);
-      const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-      cells.push({ date: iso, day, inMonth: false });
-    }
-  }
-
-  return cells;
-}
 
 export function TransactionsPage() {
   const { toast } = useToast();

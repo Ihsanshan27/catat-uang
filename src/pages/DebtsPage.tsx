@@ -1,7 +1,10 @@
-import { useCallback, useEffect, useState, type DragEvent, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useState, type DragEvent, type FormEvent } from 'react';
 import {
   Calendar,
+  CalendarDays,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Columns3,
   Copy,
   GripVertical,
@@ -14,11 +17,18 @@ import {
 } from 'lucide-react';
 import { api } from '../lib/api';
 import {
+  DAY_LABELS,
+  buildCalendarDays,
+  currentMonthISO,
+  formatDateGroup,
   formatDateShort,
+  formatMonthLabel,
   formatRupiah,
   formatRupiahInput,
+  formatRupiahShort,
   isOverdue,
   parseRupiahInput,
+  shiftMonth,
   todayISO,
 } from '../lib/format';
 import { useToast } from '../context/ToastContext';
@@ -36,13 +46,16 @@ const KANBAN_COLUMNS: Array<{ id: Debt['status']; label: string; dotClass: strin
 export function DebtsPage() {
   const { toast } = useToast();
   const [tab, setTab] = useState<'debt' | 'receivable'>('debt');
-  const [viewMode, setViewMode] = useState<'grid' | 'kanban'>(() => {
+  const [viewMode, setViewMode] = useState<'grid' | 'kanban' | 'calendar'>(() => {
     try {
-      return localStorage.getItem('catatuang-debts-view') === 'kanban' ? 'kanban' : 'grid';
+      const saved = localStorage.getItem('catatuang-debts-view');
+      return saved === 'kanban' || saved === 'calendar' ? saved : 'grid';
     } catch {
       return 'grid';
     }
   });
+  const [calMonth, setCalMonth] = useState(currentMonthISO());
+  const [selectedDate, setSelectedDate] = useState(todayISO());
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [dragOverCol, setDragOverCol] = useState<Debt['status'] | null>(null);
   const [dragOverCardId, setDragOverCardId] = useState<string | null>(null);
@@ -239,13 +252,53 @@ export function DebtsPage() {
     }
   };
 
-  const handleViewChange = (mode: 'grid' | 'kanban') => {
+  const handleViewChange = (mode: 'grid' | 'kanban' | 'calendar') => {
     setViewMode(mode);
     try {
       localStorage.setItem('catatuang-debts-view', mode);
     } catch {
       // ignore storage errors
     }
+    if (mode === 'calendar' && !selectedDate.startsWith(calMonth)) {
+      const today = todayISO();
+      setSelectedDate(today.startsWith(calMonth) ? today : `${calMonth}-01`);
+    }
+  };
+
+  const changeCalMonth = (delta: number) => {
+    const next = shiftMonth(calMonth, delta);
+    setCalMonth(next);
+    const today = todayISO();
+    setSelectedDate(today.startsWith(next) ? today : `${next}-01`);
+  };
+
+  const calendarCells = useMemo(() => buildCalendarDays(calMonth), [calMonth]);
+
+  const dueByDate = useMemo(() => {
+    const map = new Map<string, Debt[]>();
+    for (const d of debts) {
+      if (!d.due_date) continue;
+      const arr = map.get(d.due_date) ?? [];
+      arr.push(d);
+      map.set(d.due_date, arr);
+    }
+    return map;
+  }, [debts]);
+
+  const selectedDateDebts = useMemo(
+    () => debts.filter((d) => d.due_date === selectedDate),
+    [debts, selectedDate]
+  );
+
+  const undatedDebts = useMemo(() => debts.filter((d) => !d.due_date), [debts]);
+
+  const openNewDebtOnDate = (date: string) => {
+    setEditingDebt(null);
+    setPersonName('');
+    setAmountStr('');
+    setDueDate(date);
+    setNote('');
+    setCreateOpen(true);
   };
 
   const handleDuplicateDebt = async (debt: Debt) => {
@@ -619,6 +672,19 @@ export function DebtsPage() {
             >
               <Columns3 className="h-3.5 w-3.5" strokeWidth={1.75} />
             </button>
+            <button
+              type="button"
+              onClick={() => handleViewChange('calendar')}
+              aria-label="Tampilan Kalender"
+              aria-pressed={viewMode === 'calendar'}
+              className={`flex h-7 w-7 items-center justify-center rounded-md transition-colors ${
+                viewMode === 'calendar'
+                  ? 'bg-(--bg-surface) text-(--text-primary) shadow-xs'
+                  : 'text-(--text-secondary) hover:text-(--text-primary)'
+              }`}
+            >
+              <CalendarDays className="h-3.5 w-3.5" strokeWidth={1.75} />
+            </button>
           </div>
         </div>
       </div>
@@ -648,6 +714,181 @@ export function DebtsPage() {
               </button>
             }
           />
+        </div>
+      ) : viewMode === 'calendar' ? (
+        <div className="space-y-4">
+          <div className="ledger-card overflow-hidden">
+            <div className="flex items-center justify-between border-b border-(--border-hairline) px-4 py-3">
+              <div className="inline-flex items-center rounded-lg border border-(--border-hairline) bg-(--bg-canvas)">
+                <button
+                  type="button"
+                  onClick={() => changeCalMonth(-1)}
+                  className="flex h-8 w-8 items-center justify-center rounded-l-lg text-(--text-secondary) hover:bg-(--bg-subtle)"
+                  aria-label="Bulan sebelumnya"
+                >
+                  <ChevronLeft className="h-4 w-4" strokeWidth={1.75} />
+                </button>
+                <span className="min-w-[120px] px-2 text-center text-xs font-semibold tabular-nums">
+                  {formatMonthLabel(calMonth)}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => changeCalMonth(1)}
+                  className="flex h-8 w-8 items-center justify-center rounded-r-lg text-(--text-secondary) hover:bg-(--bg-subtle)"
+                  aria-label="Bulan berikutnya"
+                >
+                  <ChevronRight className="h-4 w-4" strokeWidth={1.75} />
+                </button>
+              </div>
+              <div className="hidden items-center gap-3 text-[11px] text-(--text-muted) sm:flex">
+                <span className="flex items-center gap-1">
+                  <span className="h-2 w-2 rounded-full bg-red-500" /> Belum / Telat
+                </span>
+                <span className="flex items-center gap-1">
+                  <span className="h-2 w-2 rounded-full bg-amber-500" /> Cicilan
+                </span>
+                <span className="flex items-center gap-1">
+                  <span className="h-2 w-2 rounded-full bg-emerald-500" /> Lunas
+                </span>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-7 border-b border-(--border-hairline) bg-(--bg-subtle)/40">
+              {DAY_LABELS.map((label) => (
+                <div
+                  key={label}
+                  className="py-2 text-center text-[11px] font-semibold uppercase tracking-[0.04em] text-(--text-muted)"
+                >
+                  {label}
+                </div>
+              ))}
+            </div>
+
+            <div className="grid grid-cols-7 divide-x divide-y divide-(--border-hairline)">
+              {calendarCells.map((cell) => {
+                const dayDebts = dueByDate.get(cell.date) ?? [];
+                const isToday = cell.date === todayISO();
+                const isSelected = cell.date === selectedDate;
+                const unpaidSum = dayDebts
+                  .filter((d) => d.status !== 'paid')
+                  .reduce((s, d) => s + Math.max(0, d.amount - d.paid_amount), 0);
+                const hasOverdue = dayDebts.some((d) => isOverdue(d.due_date, d.status));
+                const hasPartial = dayDebts.some((d) => d.status === 'partial');
+                const allPaid = dayDebts.length > 0 && dayDebts.every((d) => d.status === 'paid');
+
+                return (
+                  <button
+                    key={cell.date}
+                    type="button"
+                    onClick={() => {
+                      if (!cell.inMonth) setCalMonth(cell.date.slice(0, 7));
+                      setSelectedDate(cell.date);
+                    }}
+                    className={`flex min-h-[60px] flex-col items-start justify-between p-1.5 text-left transition-colors sm:min-h-[82px] sm:p-2 ${
+                      isSelected
+                        ? 'bg-(--bg-subtle) ring-2 ring-inset ring-(--accent)'
+                        : cell.inMonth
+                        ? 'bg-(--bg-surface) hover:bg-(--bg-subtle)/60'
+                        : 'bg-(--bg-canvas) text-(--text-muted) opacity-55 hover:opacity-90'
+                    }`}
+                  >
+                    <span
+                      className={`inline-flex h-6 min-w-6 items-center justify-center rounded-md px-1 text-xs font-semibold tabular-nums ${
+                        isToday ? 'bg-(--accent) text-(--accent-fg)' : 'text-(--text-primary)'
+                      }`}
+                    >
+                      {cell.day}
+                    </span>
+
+                    {dayDebts.length > 0 && (
+                      <div className="mt-1 w-full">
+                        <div className="hidden space-y-0.5 sm:block">
+                          <span
+                            className={`inline-block max-w-full truncate rounded px-1 py-0.5 text-[10px] font-semibold tabular-nums ${
+                              allPaid
+                                ? 'bg-emerald-500/10 text-(--income)'
+                                : hasOverdue
+                                ? 'bg-red-500/10 text-(--expense)'
+                                : hasPartial
+                                ? 'bg-amber-500/10 text-(--warning)'
+                                : 'bg-red-500/10 text-(--expense)'
+                            }`}
+                          >
+                            {allPaid
+                              ? `${dayDebts.length} lunas`
+                              : formatRupiahShort(unpaidSum)}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-1 sm:hidden">
+                          {allPaid ? (
+                            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                          ) : (
+                            <>
+                              {(hasOverdue || (!hasPartial && !allPaid)) && (
+                                <span className="h-1.5 w-1.5 rounded-full bg-red-500" />
+                              )}
+                              {hasPartial && <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />}
+                            </>
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Selected date detail */}
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <h2 className="text-sm font-semibold">Jatuh tempo {formatDateGroup(selectedDate)}</h2>
+                <span className="rounded-md bg-(--bg-subtle) px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-(--text-muted)">
+                  {selectedDateDebts.length}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => openNewDebtOnDate(selectedDate)}
+                className="btn-secondary !min-h-[32px] px-2.5 text-xs"
+              >
+                <Plus className="h-3.5 w-3.5" strokeWidth={2} />
+                Catat di tanggal ini
+              </button>
+            </div>
+
+            {selectedDateDebts.length === 0 ? (
+              <div className="ledger-card">
+                <EmptyState
+                  icon={CalendarDays}
+                  title="Tidak ada jatuh tempo di tanggal ini"
+                  description="Pilih tanggal lain yang ditandai pada kalender."
+                />
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                {selectedDateDebts.map((item) => renderDebtCard(item, false))}
+              </div>
+            )}
+          </div>
+
+          {/* Undated debts */}
+          {undatedDebts.length > 0 && (
+            <div className="space-y-3 border-t border-(--border-hairline) pt-4">
+              <div className="flex items-center gap-2">
+                <h2 className="text-xs font-semibold uppercase tracking-[0.04em] text-(--text-muted)">
+                  Tanpa Tanggal Jatuh Tempo
+                </h2>
+                <span className="rounded-md bg-(--bg-subtle) px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-(--text-muted)">
+                  {undatedDebts.length}
+                </span>
+              </div>
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                {undatedDebts.map((item) => renderDebtCard(item, false))}
+              </div>
+            </div>
+          )}
         </div>
       ) : viewMode === 'kanban' ? (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">

@@ -105,3 +105,39 @@ export function shiftMonth(ym: string, delta: number): string {
   const d = new Date(y, (m || 1) - 1 + delta, 1);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
 }
+
+export const DAY_LABELS = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'];
+
+export function buildCalendarDays(monthISO: string): Array<{ date: string; day: number; inMonth: boolean }> {
+  const [y, m] = monthISO.split('-').map(Number);
+  const firstDay = new Date(y, m - 1, 1);
+  const startOffset = (firstDay.getDay() + 6) % 7;
+  const daysInMonth = new Date(y, m, 0).getDate();
+  const prevMonthDays = new Date(y, m - 1, 0).getDate();
+
+  const cells: Array<{ date: string; day: number; inMonth: boolean }> = [];
+
+  for (let i = startOffset - 1; i >= 0; i--) {
+    const day = prevMonthDays - i;
+    const d = new Date(y, m - 2, day);
+    const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    cells.push({ date: iso, day, inMonth: false });
+  }
+
+  for (let day = 1; day <= daysInMonth; day++) {
+    const iso = `${y}-${String(m).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+    cells.push({ date: iso, day, inMonth: true });
+  }
+
+  const remainder = cells.length % 7;
+  if (remainder !== 0) {
+    const fill = 7 - remainder;
+    for (let day = 1; day <= fill; day++) {
+      const d = new Date(y, m, day);
+      const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      cells.push({ date: iso, day, inMonth: false });
+    }
+  }
+
+  return cells;
+}
