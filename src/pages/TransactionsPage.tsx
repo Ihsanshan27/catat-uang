@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeftRight,
+  CalendarDays,
   ChevronLeft,
   ChevronRight,
   Download,
+  List,
   Pencil,
   Plus,
   Search,
@@ -15,7 +17,9 @@ import {
   formatDateGroup,
   formatMonthLabel,
   formatRupiah,
+  formatRupiahShort,
   shiftMonth,
+  todayISO,
 } from '../lib/format';
 import { getCategoryIcon } from '../lib/icons';
 import { useToast } from '../context/ToastContext';
@@ -23,9 +27,54 @@ import type { Category, Transaction, Wallet } from '../types';
 import { EmptyState, ErrorBanner } from '../components/StateViews';
 import { TransactionModal } from '../components/TransactionModal';
 
+const DAY_LABELS = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'];
+
+function buildCalendarDays(monthISO: string): Array<{ date: string; day: number; inMonth: boolean }> {
+  const [y, m] = monthISO.split('-').map(Number);
+  const firstDay = new Date(y, m - 1, 1);
+  // Convert Sunday=0..Saturday=6 -> Monday=0..Sunday=6
+  const startOffset = (firstDay.getDay() + 6) % 7;
+  const daysInMonth = new Date(y, m, 0).getDate();
+  const prevMonthDays = new Date(y, m - 1, 0).getDate();
+
+  const cells: Array<{ date: string; day: number; inMonth: boolean }> = [];
+
+  for (let i = startOffset - 1; i >= 0; i--) {
+    const day = prevMonthDays - i;
+    const d = new Date(y, m - 2, day);
+    const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    cells.push({ date: iso, day, inMonth: false });
+  }
+
+  for (let day = 1; day <= daysInMonth; day++) {
+    const iso = `${y}-${String(m).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+    cells.push({ date: iso, day, inMonth: true });
+  }
+
+  const remainder = cells.length % 7;
+  if (remainder !== 0) {
+    const fill = 7 - remainder;
+    for (let day = 1; day <= fill; day++) {
+      const d = new Date(y, m, day);
+      const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      cells.push({ date: iso, day, inMonth: false });
+    }
+  }
+
+  return cells;
+}
+
 export function TransactionsPage() {
   const { toast } = useToast();
   const [month, setMonth] = useState(currentMonthISO());
+  const [viewMode, setViewMode] = useState<'list' | 'calendar'>(() => {
+    try {
+      return localStorage.getItem('catatuang-tx-view') === 'calendar' ? 'calendar' : 'list';
+    } catch {
+      return 'list';
+    }
+  });
+  const [selectedDate, setSelectedDate] = useState<string>(todayISO());
   const [typeFilter, setTypeFilter] = useState<string>('');
   const [walletFilter, setWalletFilter] = useState<string>('');
   const [categoryFilter, setCategoryFilter] = useState<string>('');
@@ -96,6 +145,107 @@ export function TransactionsPage() {
     }
     return Array.from(map.entries());
   }, [transactions]);
+
+  const dailySummaryMap = useMemo(() => {
+    const map = new Map<string, { income: number; expense: number; count: number }>();
+    for (const tx of transactions) {
+      const cur = map.get(tx.tx_date) ?? { income: 0, expense: 0, count: 0 };
+      if (tx.type === 'income') cur.income += tx.amount;
+      if (tx.type === 'expense') cur.expense += tx.amount;
+      cur.count += 1;
+      map.set(tx.tx_date, cur);
+    }
+    return map;
+  }, [transactions]);
+
+  const calendarCells = useMemo(() => buildCalendarDays(month), [month]);
+
+  const selectedDayTransactions = useMemo(
+    () => transactions.filter((tx) => tx.tx_date === selectedDate),
+    [transactions, selectedDate]
+  );
+
+  const handleViewChange = (mode: 'list' | 'calendar') => {
+    setViewMode(mode);
+    try {
+      localStorage.setItem('catatuang-tx-view', mode);
+    } catch {
+      // ignore storage errors
+    }
+    if (mode === 'calendar' && !selectedDate.startsWith(month)) {
+      const today = todayISO();
+      setSelectedDate(today.startsWith(month) ? today : `${month}-01`);
+    }
+  };
+
+  const changeMonth = (delta: number) => {
+    const next = shiftMonth(month, delta);
+    setMonth(next);
+    const today = todayISO();
+    setSelectedDate(today.startsWith(next) ? today : `${next}-01`);
+  };
+
+  const renderTransactionRow = (tx: Transaction) => {
+    const Icon = tx.type === 'transfer' ? ArrowLeftRight : getCategoryIcon(tx.category_icon);
+    const amountClass =
+      tx.type === 'income'
+        ? 'text-(--income)'
+        : tx.type === 'expense'
+        ? 'text-(--text-primary)'
+        : 'text-(--neutral)';
+
+    return (
+      <div key={tx.id} className="flex items-center gap-3 px-4 py-3">
+        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-(--bg-subtle) text-(--text-secondary)">
+          <Icon className="h-4 w-4" strokeWidth={1.75} />
+        </div>
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-sm font-medium">
+            {tx.description ||
+              (tx.type === 'transfer'
+                ? `Transfer ke ${tx.to_wallet_name}`
+                : tx.category_name || 'Transaksi')}
+          </p>
+          <p className="truncate text-xs text-(--text-muted)">
+            {tx.type === 'transfer'
+              ? `${tx.wallet_name} → ${tx.to_wallet_name}`
+              : `${tx.wallet_name}${tx.category_name ? ` · ${tx.category_name}` : ''}`}
+            {tx.debt_payment_id ? ' · Cicilan hutang' : ''}
+          </p>
+        </div>
+        <span className={`shrink-0 text-sm font-semibold tabular-nums ${amountClass}`}>
+          {tx.type === 'income'
+            ? formatRupiah(tx.amount, { signed: true, positive: true })
+            : tx.type === 'expense'
+            ? formatRupiah(tx.amount, { signed: true, positive: false })
+            : formatRupiah(tx.amount)}
+        </span>
+        {!tx.debt_payment_id && (
+          <div className="flex shrink-0 items-center gap-0.5">
+            <button
+              type="button"
+              onClick={() => {
+                setEditingTx(tx);
+                setModalOpen(true);
+              }}
+              aria-label="Edit transaksi"
+              className="flex h-8 w-8 items-center justify-center rounded-lg text-(--text-muted) hover:bg-(--bg-subtle) hover:text-(--text-primary)"
+            >
+              <Pencil className="h-3.5 w-3.5" strokeWidth={1.75} />
+            </button>
+            <button
+              type="button"
+              onClick={() => handleDelete(tx)}
+              aria-label="Hapus transaksi"
+              className="flex h-8 w-8 items-center justify-center rounded-lg text-(--text-muted) hover:bg-red-500/10 hover:text-(--expense)"
+            >
+              <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} />
+            </button>
+          </div>
+        )}
+      </div>
+    );
+  };
 
   const totals = useMemo(() => {
     let income = 0;
@@ -177,7 +327,7 @@ export function TransactionsPage() {
           <div className="inline-flex items-center rounded-lg border border-(--border-hairline) bg-(--bg-canvas)">
             <button
               type="button"
-              onClick={() => setMonth((m) => shiftMonth(m, -1))}
+              onClick={() => changeMonth(-1)}
               className="flex h-9 w-9 items-center justify-center rounded-l-lg text-(--text-secondary) hover:bg-(--bg-subtle)"
               aria-label="Bulan sebelumnya"
             >
@@ -188,7 +338,7 @@ export function TransactionsPage() {
             </span>
             <button
               type="button"
-              onClick={() => setMonth((m) => shiftMonth(m, 1))}
+              onClick={() => changeMonth(1)}
               className="flex h-9 w-9 items-center justify-center rounded-r-lg text-(--text-secondary) hover:bg-(--bg-subtle)"
               aria-label="Bulan berikutnya"
             >
@@ -196,13 +346,48 @@ export function TransactionsPage() {
             </button>
           </div>
 
-          <div className="flex items-center gap-4 text-xs tabular-nums">
-            <span className="text-(--text-secondary)">
-              Masuk: <strong className="text-(--income)">{formatRupiah(totals.income)}</strong>
-            </span>
-            <span className="text-(--text-secondary)">
-              Keluar: <strong className="text-(--expense)">{formatRupiah(totals.expense)}</strong>
-            </span>
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="flex items-center gap-4 text-xs tabular-nums">
+              <span className="text-(--text-secondary)">
+                Masuk: <strong className="text-(--income)">{formatRupiah(totals.income)}</strong>
+              </span>
+              <span className="text-(--text-secondary)">
+                Keluar: <strong className="text-(--expense)">{formatRupiah(totals.expense)}</strong>
+              </span>
+            </div>
+
+            <div
+              className="inline-flex rounded-lg bg-(--bg-subtle) p-1"
+              role="group"
+              aria-label="Mode tampilan"
+            >
+              <button
+                type="button"
+                onClick={() => handleViewChange('list')}
+                aria-label="Tampilan Daftar"
+                aria-pressed={viewMode === 'list'}
+                className={`flex h-7 w-7 items-center justify-center rounded-md transition-colors ${
+                  viewMode === 'list'
+                    ? 'bg-(--bg-surface) text-(--text-primary) shadow-xs'
+                    : 'text-(--text-secondary) hover:text-(--text-primary)'
+                }`}
+              >
+                <List className="h-3.5 w-3.5" strokeWidth={1.75} />
+              </button>
+              <button
+                type="button"
+                onClick={() => handleViewChange('calendar')}
+                aria-label="Tampilan Kalender"
+                aria-pressed={viewMode === 'calendar'}
+                className={`flex h-7 w-7 items-center justify-center rounded-md transition-colors ${
+                  viewMode === 'calendar'
+                    ? 'bg-(--bg-surface) text-(--text-primary) shadow-xs'
+                    : 'text-(--text-secondary) hover:text-(--text-primary)'
+                }`}
+              >
+                <CalendarDays className="h-3.5 w-3.5" strokeWidth={1.75} />
+              </button>
+            </div>
           </div>
         </div>
 
@@ -265,6 +450,119 @@ export function TransactionsPage() {
             <div key={i} className="h-12 animate-pulse rounded-lg bg-(--bg-subtle)" />
           ))}
         </div>
+      ) : viewMode === 'calendar' ? (
+        <div className="space-y-4">
+          <div className="ledger-card overflow-hidden">
+            <div className="grid grid-cols-7 border-b border-(--border-hairline) bg-(--bg-subtle)/40">
+              {DAY_LABELS.map((label) => (
+                <div
+                  key={label}
+                  className="py-2 text-center text-[11px] font-semibold uppercase tracking-[0.04em] text-(--text-muted)"
+                >
+                  {label}
+                </div>
+              ))}
+            </div>
+            <div className="grid grid-cols-7 divide-x divide-y divide-(--border-hairline)">
+              {calendarCells.map((cell) => {
+                const summary = dailySummaryMap.get(cell.date);
+                const isToday = cell.date === todayISO();
+                const isSelected = cell.date === selectedDate;
+                return (
+                  <button
+                    key={cell.date}
+                    type="button"
+                    onClick={() => {
+                      if (!cell.inMonth) {
+                        setMonth(cell.date.slice(0, 7));
+                      }
+                      setSelectedDate(cell.date);
+                    }}
+                    className={`flex min-h-[60px] flex-col items-start justify-between p-1.5 text-left transition-colors sm:min-h-[82px] sm:p-2 ${
+                      isSelected
+                        ? 'bg-(--bg-subtle) ring-2 ring-inset ring-(--accent)'
+                        : cell.inMonth
+                        ? 'bg-(--bg-surface) hover:bg-(--bg-subtle)/60'
+                        : 'bg-(--bg-canvas) text-(--text-muted) opacity-55 hover:opacity-90'
+                    }`}
+                  >
+                    <span
+                      className={`inline-flex h-6 min-w-6 items-center justify-center rounded-md px-1 text-xs font-semibold tabular-nums ${
+                        isToday
+                          ? 'bg-(--accent) text-(--accent-fg)'
+                          : 'text-(--text-primary)'
+                      }`}
+                    >
+                      {cell.day}
+                    </span>
+
+                    {summary && (
+                      <div className="mt-1 w-full space-y-0.5">
+                        {/* Desktop compact amounts */}
+                        <div className="hidden space-y-0.5 sm:block">
+                          {summary.income > 0 && (
+                            <p className="truncate text-[10px] font-semibold tabular-nums text-(--income)">
+                              +{formatRupiahShort(summary.income)}
+                            </p>
+                          )}
+                          {summary.expense > 0 && (
+                            <p className="truncate text-[10px] font-semibold tabular-nums text-(--expense)">
+                              -{formatRupiahShort(summary.expense)}
+                            </p>
+                          )}
+                        </div>
+                        {/* Mobile dots */}
+                        <div className="flex items-center gap-1 sm:hidden">
+                          {summary.income > 0 && <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />}
+                          {summary.expense > 0 && <span className="h-1.5 w-1.5 rounded-full bg-red-500" />}
+                          {summary.income === 0 && summary.expense === 0 && summary.count > 0 && (
+                            <span className="h-1.5 w-1.5 rounded-full bg-slate-400" />
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Selected date detail */}
+          <div className="ledger-card overflow-hidden">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-(--border-hairline) bg-(--bg-subtle)/40 px-4 py-2.5">
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-semibold text-(--text-primary)">
+                  {formatDateGroup(selectedDate)}
+                </span>
+                <span className="rounded-md bg-(--bg-surface) px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-(--text-muted)">
+                  {selectedDayTransactions.length}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setEditingTx(null);
+                  setModalOpen(true);
+                }}
+                className="btn-secondary !min-h-[32px] px-2.5 text-xs"
+              >
+                <Plus className="h-3.5 w-3.5" strokeWidth={2} />
+                Catat di tanggal ini
+              </button>
+            </div>
+            {selectedDayTransactions.length === 0 ? (
+              <EmptyState
+                icon={CalendarDays}
+                title="Tidak ada transaksi di tanggal ini"
+                description="Pilih tanggal lain pada kalender atau tambahkan transaksi baru."
+              />
+            ) : (
+              <div className="divide-y divide-(--border-hairline)">
+                {selectedDayTransactions.map(renderTransactionRow)}
+              </div>
+            )}
+          </div>
+        </div>
       ) : grouped.length === 0 ? (
         <div className="ledger-card">
           <EmptyState
@@ -294,67 +592,7 @@ export function TransactionsPage() {
                 {formatDateGroup(date)}
               </div>
               <div className="divide-y divide-(--border-hairline)">
-                {list.map((tx) => {
-                  const Icon = tx.type === 'transfer' ? ArrowLeftRight : getCategoryIcon(tx.category_icon);
-                  const amountClass =
-                    tx.type === 'income'
-                      ? 'text-(--income)'
-                      : tx.type === 'expense'
-                      ? 'text-(--text-primary)'
-                      : 'text-(--neutral)';
-
-                  return (
-                    <div key={tx.id} className="flex items-center gap-3 px-4 py-3">
-                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-(--bg-subtle) text-(--text-secondary)">
-                        <Icon className="h-4 w-4" strokeWidth={1.75} />
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm font-medium">
-                          {tx.description ||
-                            (tx.type === 'transfer'
-                              ? `Transfer ke ${tx.to_wallet_name}`
-                              : tx.category_name || 'Transaksi')}
-                        </p>
-                        <p className="truncate text-xs text-(--text-muted)">
-                          {tx.type === 'transfer'
-                            ? `${tx.wallet_name} → ${tx.to_wallet_name}`
-                            : `${tx.wallet_name}${tx.category_name ? ` · ${tx.category_name}` : ''}`}
-                          {tx.debt_payment_id ? ' · Cicilan hutang' : ''}
-                        </p>
-                      </div>
-                      <span className={`shrink-0 text-sm font-semibold tabular-nums ${amountClass}`}>
-                        {tx.type === 'income'
-                          ? formatRupiah(tx.amount, { signed: true, positive: true })
-                          : tx.type === 'expense'
-                          ? formatRupiah(tx.amount, { signed: true, positive: false })
-                          : formatRupiah(tx.amount)}
-                      </span>
-                      {!tx.debt_payment_id && (
-                        <div className="flex shrink-0 items-center gap-0.5">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setEditingTx(tx);
-                              setModalOpen(true);
-                            }}
-                            aria-label="Edit transaksi"
-                            className="flex h-8 w-8 items-center justify-center rounded-lg text-(--text-muted) hover:bg-(--bg-subtle) hover:text-(--text-primary)"
-                          >
-                            <Pencil className="h-3.5 w-3.5" strokeWidth={1.75} />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleDelete(tx)}
-                            aria-label="Hapus transaksi"
-                            className="flex h-8 w-8 items-center justify-center rounded-lg text-(--text-muted) hover:bg-red-500/10 hover:text-(--expense)"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} />
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
+                {list.map(renderTransactionRow)}
               </div>
             </div>
           ))}
@@ -366,6 +604,7 @@ export function TransactionsPage() {
         onClose={() => setModalOpen(false)}
         onSaved={loadTransactions}
         initialTx={editingTx}
+        defaultDate={viewMode === 'calendar' ? selectedDate : undefined}
       />
     </div>
   );

@@ -17,10 +17,11 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
   }
 
   const debtsRes = await env.DB.prepare(
-    `SELECT d.id, d.direction, d.person_name, d.amount, d.paid_amount, d.due_date, d.note, d.status, d.created_at
+    `SELECT d.id, d.direction, d.person_name, d.amount, d.paid_amount, d.due_date, d.note, d.status, d.sort_order, d.created_at
      FROM debts d
      WHERE ${conditions.join(' AND ')}
      ORDER BY
+       d.sort_order ASC,
        CASE d.status WHEN 'paid' THEN 1 ELSE 0 END ASC,
        CASE WHEN d.due_date IS NULL THEN 1 ELSE 0 END ASC,
        d.due_date ASC,

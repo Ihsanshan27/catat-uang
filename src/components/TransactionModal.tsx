@@ -12,6 +12,7 @@ interface TransactionModalProps {
   onSaved: () => void;
   initialTx?: Transaction | null;
   defaultType?: 'expense' | 'income' | 'transfer';
+  defaultDate?: string;
 }
 
 export function TransactionModal({
@@ -20,6 +21,7 @@ export function TransactionModal({
   onSaved,
   initialTx,
   defaultType = 'expense',
+  defaultDate,
 }: TransactionModalProps) {
   const { toast } = useToast();
   const [wallets, setWallets] = useState<Wallet[]>([]);
@@ -59,12 +61,12 @@ export function TransactionModal({
           setToWalletId(wRes.wallets[1]?.id ?? '');
           const firstCat = cRes.categories.find((c) => c.type === (defaultType === 'income' ? 'income' : 'expense'));
           setCategoryId(firstCat?.id ?? '');
-          setTxDate(todayISO());
+          setTxDate(defaultDate || todayISO());
           setDescription('');
         }
       })
       .catch((err) => setError(err instanceof Error ? err.message : 'Gagal memuat data dompet.'));
-  }, [open, initialTx, defaultType]);
+  }, [open, initialTx, defaultType, defaultDate]);
 
   const filteredCategories = categories.filter((c) => c.type === (type === 'income' ? 'income' : 'expense'));
 

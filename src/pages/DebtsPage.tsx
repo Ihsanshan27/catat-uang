@@ -45,6 +45,7 @@ export function DebtsPage() {
   });
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [dragOverCol, setDragOverCol] = useState<Debt['status'] | null>(null);
+  const [dragOverCardId, setDragOverCardId] = useState<string | null>(null);
   const [debts, setDebts] = useState<Debt[]>([]);
   const [wallets, setWallets] = useState<Wallet[]>([]);
   const [loading, setLoading] = useState(true);
@@ -266,6 +267,71 @@ export function DebtsPage() {
     }
   };
 
+  const persistReorder = async (
+    nextList: Debt[],
+    prevList: Debt[],
+    movedId: string,
+    newStatus?: Debt['status']
+  ) => {
+    setDebts(nextList);
+    try {
+      await api('/api/debts/reorder', {
+        method: 'POST',
+        body: JSON.stringify({
+          items: nextList.map((d, idx) => ({
+            id: d.id,
+            sort_order: idx,
+            ...(d.id === movedId && newStatus ? { status: newStatus } : {}),
+          })),
+        }),
+      });
+    } catch (err) {
+      setDebts(prevList);
+      toast(err instanceof Error ? err.message : 'Gagal menyimpan urutan kartu.', 'error');
+    }
+  };
+
+  const handleReorderOntoCard = async (draggedId: string, targetId: string) => {
+    if (!draggedId || !targetId || draggedId === targetId) return;
+    const fromIdx = debts.findIndex((d) => d.id === draggedId);
+    const toIdx = debts.findIndex((d) => d.id === targetId);
+    if (fromIdx === -1 || toIdx === -1) return;
+
+    const prevDebts = debts;
+    const dragged = debts[fromIdx];
+    const target = debts[toIdx];
+    const statusChanged = viewMode === 'kanban' && dragged.status !== target.status;
+
+    const updatedDragged: Debt = statusChanged
+      ? {
+          ...dragged,
+          status: target.status,
+          paid_amount:
+            target.status === 'paid'
+              ? dragged.amount
+              : target.status === 'unpaid'
+              ? 0
+              : dragged.paid_amount >= dragged.amount
+              ? Math.max(0, dragged.amount - 1)
+              : dragged.paid_amount,
+        }
+      : dragged;
+
+    const nextList = [...debts];
+    nextList.splice(fromIdx, 1);
+    const insertIdx = nextList.findIndex((d) => d.id === targetId);
+    nextList.splice(insertIdx === -1 ? nextList.length : insertIdx, 0, updatedDragged);
+
+    const indexed = nextList.map((d, i) => ({ ...d, sort_order: i }));
+    await persistReorder(indexed, prevDebts, draggedId, statusChanged ? target.status : undefined);
+    if (statusChanged) {
+      const label = KANBAN_COLUMNS.find((c) => c.id === target.status)?.label ?? target.status;
+      toast(`Dipindah ke ${label}`);
+    } else {
+      toast('Urutan kartu diperbarui');
+    }
+  };
+
   const handleMoveStatus = async (debtId: string, targetStatus: Debt['status']) => {
     const current = debts.find((d) => d.id === debtId);
     if (!current || current.status === targetStatus) return;
@@ -280,21 +346,13 @@ export function DebtsPage() {
         ? Math.max(0, current.amount - 1)
         : current.paid_amount;
 
-    setDebts((list) =>
-      list.map((d) => (d.id === debtId ? { ...d, status: targetStatus, paid_amount: optimisticPaid } : d))
-    );
+    const updated: Debt = { ...current, status: targetStatus, paid_amount: optimisticPaid };
+    const without = debts.filter((d) => d.id !== debtId);
+    const nextList = [...without, updated].map((d, i) => ({ ...d, sort_order: i }));
 
-    try {
-      await api(`/api/debts/${debtId}`, {
-        method: 'PATCH',
-        body: JSON.stringify({ status: targetStatus }),
-      });
-      const label = KANBAN_COLUMNS.find((c) => c.id === targetStatus)?.label ?? targetStatus;
-      toast(`Dipindah ke ${label}`);
-    } catch (err) {
-      setDebts(prevDebts);
-      toast(err instanceof Error ? err.message : 'Gagal memindahkan status.', 'error');
-    }
+    await persistReorder(nextList, prevDebts, debtId, targetStatus);
+    const label = KANBAN_COLUMNS.find((c) => c.id === targetStatus)?.label ?? targetStatus;
+    toast(`Dipindah ke ${label}`);
   };
 
   const onDragStartCard = (e: DragEvent, id: string) => {
@@ -306,12 +364,35 @@ export function DebtsPage() {
   const onDragEndCard = () => {
     setDraggingId(null);
     setDragOverCol(null);
+    setDragOverCardId(null);
+  };
+
+  const onDragOverCard = (e: DragEvent, cardId: string) => {
+    e.preventDefault();
+    e.stopPropagation();
+    e.dataTransfer.dropEffect = 'move';
+    if (draggingId && draggingId !== cardId && dragOverCardId !== cardId) {
+      setDragOverCardId(cardId);
+    }
+  };
+
+  const onDropOnCard = (e: DragEvent, targetId: string) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const id = e.dataTransfer.getData('text/plain') || draggingId;
+    setDragOverCol(null);
+    setDragOverCardId(null);
+    setDraggingId(null);
+    if (id && id !== targetId) {
+      handleReorderOntoCard(id, targetId);
+    }
   };
 
   const onDropColumn = (e: DragEvent, status: Debt['status']) => {
     e.preventDefault();
     const id = e.dataTransfer.getData('text/plain') || draggingId;
     setDragOverCol(null);
+    setDragOverCardId(null);
     setDraggingId(null);
     if (id) handleMoveStatus(id, status);
   };
@@ -337,23 +418,28 @@ export function DebtsPage() {
     return (
       <div
         key={item.id}
-        draggable={isKanban}
-        onDragStart={isKanban ? (e) => onDragStartCard(e, item.id) : undefined}
-        onDragEnd={isKanban ? onDragEndCard : undefined}
-        className={`ledger-card flex flex-col justify-between p-4 transition-opacity ${
-          isKanban ? 'cursor-grab active:cursor-grabbing' : ''
-        } ${draggingId === item.id ? 'opacity-50' : ''}`}
+        draggable
+        onDragStart={(e) => onDragStartCard(e, item.id)}
+        onDragEnd={onDragEndCard}
+        onDragOver={(e) => onDragOverCard(e, item.id)}
+        onDragLeave={() => {
+          if (dragOverCardId === item.id) setDragOverCardId(null);
+        }}
+        onDrop={(e) => onDropOnCard(e, item.id)}
+        className={`ledger-card flex cursor-grab flex-col justify-between p-4 transition-all active:cursor-grabbing ${
+          draggingId === item.id ? 'opacity-40' : ''
+        } ${
+          dragOverCardId === item.id ? 'ring-2 ring-(--accent) ring-offset-2 ring-offset-(--bg-canvas)' : ''
+        }`}
       >
         <div>
           <div className="flex items-start justify-between gap-2">
             <div className="flex min-w-0 items-start gap-1.5">
-              {isKanban && (
-                <GripVertical
-                  className="mt-0.5 h-4 w-4 shrink-0 text-(--text-muted)"
-                  strokeWidth={1.75}
-                  aria-hidden="true"
-                />
-              )}
+              <GripVertical
+                className="mt-0.5 h-4 w-4 shrink-0 text-(--text-muted)"
+                strokeWidth={1.75}
+                aria-hidden="true"
+              />
               <div className="min-w-0">
                 <h3 className="truncate text-sm font-semibold">{item.person_name}</h3>
                 {item.due_date && (

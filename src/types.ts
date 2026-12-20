@@ -50,6 +50,7 @@ export interface Debt {
   due_date: string | null;
   note: string;
   status: 'unpaid' | 'partial' | 'paid';
+  sort_order?: number;
   created_at: string;
 }
 
