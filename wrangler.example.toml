@@ -1,0 +1,16 @@
+# Salin file ini menjadi `wrangler.toml` untuk development/CLI lokal.
+# File `wrangler.toml` masuk .gitignore agar database_id asli tidak ter-push ke GitHub publik.
+
+name = "catatuang"
+compatibility_date = "2024-12-01"
+pages_build_output_dir = "dist"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "catatuang-db"
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "migrations"
+
+[vars]
+# Ubah ke "true" sementara hanya saat mendaftarkan akun pertamamu, lalu kembalikan ke "false".
+ALLOW_REGISTRATION = "false"

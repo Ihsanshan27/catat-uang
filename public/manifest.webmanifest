@@ -1,0 +1,18 @@
+{
+  "name": "CatatUang — Buku Kas & Hutang",
+  "short_name": "CatatUang",
+  "description": "Pencatatan keuangan harian, multi-dompet, dan hutang/piutang pribadi.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#F7F7F5",
+  "theme_color": "#14532D",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

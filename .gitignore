@@ -1,0 +1,28 @@
+# Dependencies & build output
+node_modules
+dist
+
+# Cloudflare local state & secrets (never commit!)
+.wrangler
+.dev.vars
+.dev.vars.*
+wrangler.toml
+
+# Environment variables
+.env
+.env.*
+!.env.example
+*.local
+
+# Personal financial exports & local databases
+*.sqlite
+*.sqlite3
+*.db
+*.csv
+*backup*.json
+catatuang-backup-*.json
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+*.log

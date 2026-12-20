@@ -1,0 +1,17 @@
+import { requireUser } from '../../_lib/auth';
+import { errorJson, json } from '../../_lib/http';
+import type { Env } from '../../_lib/types';
+
+export const onRequestDelete: PagesFunction<Env, 'id'> = async ({ request, env, params }) => {
+  const auth = await requireUser(env, request);
+  if (auth.response) return auth.response;
+
+  const res = await env.DB.prepare('DELETE FROM categories WHERE id = ? AND user_id = ?')
+    .bind(params.id, auth.user.id)
+    .run();
+
+  if ((res.meta?.changes ?? 0) === 0) {
+    return errorJson('Kategori tidak ditemukan.', 404);
+  }
+  return json({ ok: true });
+};
