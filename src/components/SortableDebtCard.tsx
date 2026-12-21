@@ -4,13 +4,14 @@ import { CSS } from '@dnd-kit/utilities';
 import {
   Calendar,
   CheckCircle2,
+  Clock,
   Copy,
   GripVertical,
   History,
   Pencil,
   Trash2,
 } from 'lucide-react';
-import { formatDateShort, formatRupiah, isOverdue } from '../lib/format';
+import { formatCreatedAt, formatDateShort, formatRupiah, isOverdue } from '../lib/format';
 import type { Debt } from '../types';
 
 interface DebtCardContentProps {
@@ -84,6 +85,12 @@ export function DebtCardContent({
                 <p className="mt-0.5 flex items-center gap-1 text-xs text-(--text-muted) tabular-nums">
                   <Calendar className="h-3 w-3 shrink-0" strokeWidth={1.75} />
                   {isKanban ? formatDateShort(item.due_date) : `Jatuh tempo ${formatDateShort(item.due_date)}`}
+                </p>
+              )}
+              {item.created_at && (
+                <p className="mt-0.5 flex items-center gap-1 text-[11px] text-(--text-muted) tabular-nums">
+                  <Clock className="h-3 w-3 shrink-0" strokeWidth={1.75} />
+                  Dicatat {formatCreatedAt(item.created_at)}
                 </p>
               )}
             </div>

@@ -89,6 +89,21 @@ export function formatDateShort(dateStr: string): string {
   return `${d} ${MONTH_NAMES[(m || 1) - 1]} ${y}`;
 }
 
+export function formatCreatedAt(dateTimeStr: string): string {
+  if (!dateTimeStr) return '';
+  const iso = dateTimeStr.includes('T')
+    ? dateTimeStr
+    : `${dateTimeStr.replace(' ', 'T')}Z`;
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return dateTimeStr;
+  const d = date.getDate();
+  const m = MONTH_NAMES[date.getMonth()];
+  const y = date.getFullYear();
+  const hh = String(date.getHours()).padStart(2, '0');
+  const mm = String(date.getMinutes()).padStart(2, '0');
+  return `${d} ${m} ${y}, ${hh}:${mm}`;
+}
+
 export function isOverdue(dueDate: string | null, status: string): boolean {
   if (!dueDate || status === 'paid') return false;
   return dueDate < todayISO();
