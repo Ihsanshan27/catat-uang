@@ -30,6 +30,7 @@ import { getCategoryIcon } from '../lib/icons';
 import { useToast } from '../context/ToastContext';
 import type { Category, Transaction, Wallet } from '../types';
 import { AmountInput } from '../components/AmountInput';
+import { Select } from '../components/Select';
 import { EmptyState, ErrorBanner } from '../components/StateViews';
 import { TransactionModal } from '../components/TransactionModal';
 
@@ -428,43 +429,35 @@ export function TransactionsPage() {
               className="ledger-input min-h-10! pl-9"
             />
           </div>
-          <select
+          <Select
             value={typeFilter}
-            onChange={(e) => setTypeFilter(e.target.value)}
-            className="ledger-input min-h-10!"
-            aria-label="Filter tipe"
-          >
-            <option value="">Semua tipe</option>
-            <option value="expense">Pengeluaran</option>
-            <option value="income">Pemasukan</option>
-            <option value="transfer">Transfer</option>
-          </select>
-          <select
+            onChange={setTypeFilter}
+            ariaLabel="Filter tipe"
+            options={[
+              { value: '', label: 'Semua tipe' },
+              { value: 'expense', label: 'Pengeluaran' },
+              { value: 'income', label: 'Pemasukan' },
+              { value: 'transfer', label: 'Transfer' },
+            ]}
+          />
+          <Select
             value={walletFilter}
-            onChange={(e) => setWalletFilter(e.target.value)}
-            className="ledger-input min-h-10!"
-            aria-label="Filter dompet"
-          >
-            <option value="">Semua dompet</option>
-            {wallets.map((w) => (
-              <option key={w.id} value={w.id}>
-                {w.name}
-              </option>
-            ))}
-          </select>
-          <select
+            onChange={setWalletFilter}
+            ariaLabel="Filter dompet"
+            options={[
+              { value: '', label: 'Semua dompet' },
+              ...wallets.map((w) => ({ value: w.id, label: w.name })),
+            ]}
+          />
+          <Select
             value={categoryFilter}
-            onChange={(e) => setCategoryFilter(e.target.value)}
-            className="ledger-input min-h-10!"
-            aria-label="Filter kategori"
-          >
-            <option value="">Semua kategori</option>
-            {categories.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </select>
+            onChange={setCategoryFilter}
+            ariaLabel="Filter kategori"
+            options={[
+              { value: '', label: 'Semua kategori' },
+              ...categories.map((c) => ({ value: c.id, label: c.name })),
+            ]}
+          />
         </div>
 
         {/* Advanced filter toggle + actions */}
@@ -547,16 +540,16 @@ export function TransactionsPage() {
               <label htmlFor="tx-filter-source" className="mb-1 block text-[11px] font-medium text-(--text-muted)">
                 Asal Transaksi
               </label>
-              <select
+              <Select
                 id="tx-filter-source"
                 value={sourceFilter}
-                onChange={(e) => setSourceFilter(e.target.value)}
-                className="ledger-input min-h-10!"
-              >
-                <option value="">Semua asal</option>
-                <option value="regular">Transaksi biasa</option>
-                <option value="debt">Cicilan hutang/piutang</option>
-              </select>
+                onChange={setSourceFilter}
+                options={[
+                  { value: '', label: 'Semua asal' },
+                  { value: 'regular', label: 'Transaksi biasa' },
+                  { value: 'debt', label: 'Cicilan hutang/piutang' },
+                ]}
+              />
             </div>
           </div>
         )}

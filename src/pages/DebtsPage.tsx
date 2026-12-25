@@ -46,6 +46,7 @@ import { useToast } from '../context/ToastContext';
 import type { Debt, DebtPayment, Wallet } from '../types';
 import { AmountInput } from '../components/AmountInput';
 import { Modal } from '../components/Modal';
+import { Select } from '../components/Select';
 import { EmptyState, ErrorBanner } from '../components/StateViews';
 import {
   DebtCardContent,
@@ -75,7 +76,7 @@ export function DebtsPage() {
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'unpaid' | 'partial' | 'paid' | 'overdue'>('all');
   const [dueFilter, setDueFilter] = useState<'all' | 'overdue' | 'next7' | 'thisMonth' | 'none'>('all');
-  const [sortBy, setSortBy] = useState<'custom' | 'dueAsc' | 'amountDesc' | 'newest'>('custom');
+  const [sortBy, setSortBy] = useState<'custom' | 'dueAsc' | 'dueDesc' | 'amountDesc' | 'newest' | 'oldest'>('custom');
   const [activeId, setActiveId] = useState<string | null>(null);
   const dragSnapshotRef = useRef<Debt[] | null>(null);
   const [debts, setDebts] = useState<Debt[]>([]);
@@ -354,6 +355,13 @@ export function DebtsPage() {
         if (!b.due_date) return -1;
         return a.due_date.localeCompare(b.due_date);
       });
+    } else if (sortBy === 'dueDesc') {
+      sorted.sort((a, b) => {
+        if (!a.due_date && !b.due_date) return 0;
+        if (!a.due_date) return 1;
+        if (!b.due_date) return -1;
+        return b.due_date.localeCompare(a.due_date);
+      });
     } else if (sortBy === 'amountDesc') {
       sorted.sort((a, b) => {
         const remA = a.status === 'paid' ? a.amount : Math.max(0, a.amount - a.paid_amount);
@@ -362,6 +370,8 @@ export function DebtsPage() {
       });
     } else if (sortBy === 'newest') {
       sorted.sort((a, b) => (b.created_at ?? '').localeCompare(a.created_at ?? ''));
+    } else if (sortBy === 'oldest') {
+      sorted.sort((a, b) => (a.created_at ?? '').localeCompare(b.created_at ?? ''));
     }
     return sorted;
   }, [debts, query, statusFilter, dueFilter, sortBy]);
@@ -676,43 +686,45 @@ export function DebtsPage() {
               />
             </div>
 
-            <select
+            <Select
               value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value as typeof statusFilter)}
-              className="ledger-input min-h-10!"
-              aria-label="Filter status"
-            >
-              <option value="all">Semua status</option>
-              <option value="unpaid">Belum Lunas</option>
-              <option value="partial">Cicilan</option>
-              <option value="paid">Lunas</option>
-              <option value="overdue">Jatuh Tempo (Telat)</option>
-            </select>
+              onChange={(v) => setStatusFilter(v as typeof statusFilter)}
+              ariaLabel="Filter status"
+              options={[
+                { value: 'all', label: 'Semua status' },
+                { value: 'unpaid', label: 'Belum Lunas' },
+                { value: 'partial', label: 'Cicilan' },
+                { value: 'paid', label: 'Lunas' },
+                { value: 'overdue', label: 'Jatuh Tempo (Telat)' },
+              ]}
+            />
 
-            <select
+            <Select
               value={dueFilter}
-              onChange={(e) => setDueFilter(e.target.value as typeof dueFilter)}
-              className="ledger-input min-h-10!"
-              aria-label="Filter jatuh tempo"
-            >
-              <option value="all">Semua jatuh tempo</option>
-              <option value="overdue">Lewat jatuh tempo</option>
-              <option value="next7">7 hari ke depan</option>
-              <option value="thisMonth">Bulan ini</option>
-              <option value="none">Tanpa tanggal</option>
-            </select>
+              onChange={(v) => setDueFilter(v as typeof dueFilter)}
+              ariaLabel="Filter jatuh tempo"
+              options={[
+                { value: 'all', label: 'Semua jatuh tempo' },
+                { value: 'overdue', label: 'Lewat jatuh tempo' },
+                { value: 'next7', label: '7 hari ke depan' },
+                { value: 'thisMonth', label: 'Bulan ini' },
+                { value: 'none', label: 'Tanpa tanggal' },
+              ]}
+            />
 
-            <select
+            <Select
               value={sortBy}
-              onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
-              className="ledger-input min-h-10!"
-              aria-label="Urutkan"
-            >
-              <option value="custom">Urutan kustom</option>
-              <option value="dueAsc">Jatuh tempo terdekat</option>
-              <option value="amountDesc">Nominal terbesar</option>
-              <option value="newest">Terbaru dicatat</option>
-            </select>
+              onChange={(v) => setSortBy(v as typeof sortBy)}
+              ariaLabel="Urutkan"
+              options={[
+                { value: 'custom', label: 'Urutan kustom' },
+                { value: 'dueAsc', label: 'Jatuh tempo terdekat' },
+                { value: 'dueDesc', label: 'Jatuh tempo terlama' },
+                { value: 'newest', label: 'Dicatat terbaru' },
+                { value: 'oldest', label: 'Dicatat terlama' },
+                { value: 'amountDesc', label: 'Nominal terbesar' },
+              ]}
+            />
           </div>
 
           {hasActiveFilters && (

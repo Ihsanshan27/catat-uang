@@ -26,6 +26,7 @@ import {
 import { getCategoryIcon } from '../lib/icons';
 import { useTheme } from '../context/ThemeContext';
 import type { DashboardData } from '../types';
+import { Select } from '../components/Select';
 import { EmptyState, ErrorBanner } from '../components/StateViews';
 
 export function DashboardPage() {
@@ -80,19 +81,17 @@ export function DashboardPage() {
 
         <div className="flex flex-wrap items-center gap-2">
           {(data?.wallets ?? []).length > 0 && (
-            <select
+            <Select
               value={walletId}
-              onChange={(e) => setWalletId(e.target.value)}
-              aria-label="Filter dompet"
-              className="ledger-input min-h-9! w-auto! pr-8 text-xs font-medium"
-            >
-              <option value="">Semua dompet</option>
-              {(data?.wallets ?? []).map((w) => (
-                <option key={w.id} value={w.id}>
-                  {w.name}
-                </option>
-              ))}
-            </select>
+              onChange={setWalletId}
+              ariaLabel="Filter dompet"
+              className="min-w-36"
+              buttonClassName="min-h-9! text-xs font-medium"
+              options={[
+                { value: '', label: 'Semua dompet' },
+                ...(data?.wallets ?? []).map((w) => ({ value: w.id, label: w.name })),
+              ]}
+            />
           )}
 
           <div className="inline-flex items-center rounded-lg border border-(--border-hairline) bg-(--bg-surface)">
