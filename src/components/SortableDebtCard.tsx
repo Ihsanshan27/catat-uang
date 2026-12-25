@@ -128,8 +128,8 @@ export function DebtCardContent({
           onClick={() => onPay?.(item)}
           className={
             item.status === 'paid'
-              ? 'btn-secondary !min-h-[34px] px-2.5 text-xs'
-              : 'btn-primary !min-h-[34px] px-2.5 text-xs'
+              ? 'btn-secondary min-h-8.5! px-2.5 text-xs'
+              : 'btn-primary min-h-8.5! px-2.5 text-xs'
           }
         >
           {item.status === 'paid' ? (
@@ -253,7 +253,7 @@ export function DroppableKanbanColumn({
   return (
     <div
       ref={setNodeRef}
-      className={`flex min-h-[240px] flex-col rounded-xl border p-3 transition-colors ${
+      className={`flex min-h-60 flex-col rounded-xl border p-3 transition-colors ${
         isOver
           ? 'border-dashed border-(--accent) bg-(--bg-subtle)'
           : 'border-(--border-hairline) bg-(--bg-subtle)/40'

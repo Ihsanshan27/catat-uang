@@ -8,15 +8,30 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
 
   const url = new URL(request.url);
   const month = url.searchParams.get('month'); // YYYY-MM
+  const startDate = url.searchParams.get('startDate'); // YYYY-MM-DD
+  const endDate = url.searchParams.get('endDate'); // YYYY-MM-DD
   const type = url.searchParams.get('type'); // income | expense | transfer
   const walletId = url.searchParams.get('walletId');
   const categoryId = url.searchParams.get('categoryId');
+  const source = url.searchParams.get('source'); // regular | debt
+  const minAmountRaw = url.searchParams.get('minAmount');
+  const maxAmountRaw = url.searchParams.get('maxAmount');
   const q = cleanText(url.searchParams.get('q'), 80);
 
   const conditions = ['t.user_id = ?'];
   const binds: (string | number)[] = [auth.user.id];
 
-  if (month && /^\d{4}-\d{2}$/.test(month)) {
+  const hasCustomRange = isValidDate(startDate) || isValidDate(endDate);
+  if (hasCustomRange) {
+    if (isValidDate(startDate)) {
+      conditions.push('t.tx_date >= ?');
+      binds.push(startDate);
+    }
+    if (isValidDate(endDate)) {
+      conditions.push('t.tx_date <= ?');
+      binds.push(endDate);
+    }
+  } else if (month && /^\d{4}-\d{2}$/.test(month)) {
     conditions.push("strftime('%Y-%m', t.tx_date) = ?");
     binds.push(month);
   }
@@ -31,6 +46,25 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
   if (categoryId) {
     conditions.push('t.category_id = ?');
     binds.push(categoryId);
+  }
+  if (source === 'regular') {
+    conditions.push('t.debt_payment_id IS NULL');
+  } else if (source === 'debt') {
+    conditions.push('t.debt_payment_id IS NOT NULL');
+  }
+  if (minAmountRaw !== null && /^\d+$/.test(minAmountRaw)) {
+    const minAmount = parseInt(minAmountRaw, 10);
+    if (minAmount > 0) {
+      conditions.push('t.amount >= ?');
+      binds.push(minAmount);
+    }
+  }
+  if (maxAmountRaw !== null && /^\d+$/.test(maxAmountRaw)) {
+    const maxAmount = parseInt(maxAmountRaw, 10);
+    if (maxAmount > 0) {
+      conditions.push('t.amount <= ?');
+      binds.push(maxAmount);
+    }
   }
   if (q) {
     conditions.push('(t.description LIKE ? OR c.name LIKE ? OR w.name LIKE ?)');

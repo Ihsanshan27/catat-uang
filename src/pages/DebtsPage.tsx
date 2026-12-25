@@ -21,13 +21,16 @@ import {
   HandCoins,
   LayoutGrid,
   Plus,
+  Search,
   Trash2,
+  X,
 } from 'lucide-react';
 import { api } from '../lib/api';
 import {
   DAY_LABELS,
   buildCalendarDays,
   currentMonthISO,
+  daysUntil,
   formatDateGroup,
   formatDateShort,
   formatMonthLabel,
@@ -69,6 +72,10 @@ export function DebtsPage() {
   });
   const [calMonth, setCalMonth] = useState(currentMonthISO());
   const [selectedDate, setSelectedDate] = useState(todayISO());
+  const [query, setQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'unpaid' | 'partial' | 'paid' | 'overdue'>('all');
+  const [dueFilter, setDueFilter] = useState<'all' | 'overdue' | 'next7' | 'thisMonth' | 'none'>('all');
+  const [sortBy, setSortBy] = useState<'custom' | 'dueAsc' | 'amountDesc' | 'newest'>('custom');
   const [activeId, setActiveId] = useState<string | null>(null);
   const dragSnapshotRef = useRef<Debt[] | null>(null);
   const [debts, setDebts] = useState<Debt[]>([]);
@@ -296,23 +303,86 @@ export function DebtsPage() {
 
   const calendarCells = useMemo(() => buildCalendarDays(calMonth), [calMonth]);
 
+  const hasActiveFilters =
+    query.trim() !== '' || statusFilter !== 'all' || dueFilter !== 'all' || sortBy !== 'custom';
+
+  const resetFilters = () => {
+    setQuery('');
+    setStatusFilter('all');
+    setDueFilter('all');
+    setSortBy('custom');
+  };
+
+  const filteredDebts = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    const thisMonth = currentMonthISO();
+
+    const list = debts.filter((d) => {
+      if (q) {
+        const hay = `${d.person_name} ${d.note ?? ''}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+
+      if (statusFilter === 'overdue') {
+        if (!isOverdue(d.due_date, d.status)) return false;
+      } else if (statusFilter !== 'all' && d.status !== statusFilter) {
+        return false;
+      }
+
+      if (dueFilter === 'overdue') {
+        if (!isOverdue(d.due_date, d.status)) return false;
+      } else if (dueFilter === 'next7') {
+        if (!d.due_date || d.status === 'paid') return false;
+        const diff = daysUntil(d.due_date);
+        if (diff < 0 || diff > 7) return false;
+      } else if (dueFilter === 'thisMonth') {
+        if (!d.due_date || !d.due_date.startsWith(thisMonth)) return false;
+      } else if (dueFilter === 'none') {
+        if (d.due_date) return false;
+      }
+
+      return true;
+    });
+
+    if (sortBy === 'custom') return list;
+
+    const sorted = [...list];
+    if (sortBy === 'dueAsc') {
+      sorted.sort((a, b) => {
+        if (!a.due_date && !b.due_date) return 0;
+        if (!a.due_date) return 1;
+        if (!b.due_date) return -1;
+        return a.due_date.localeCompare(b.due_date);
+      });
+    } else if (sortBy === 'amountDesc') {
+      sorted.sort((a, b) => {
+        const remA = a.status === 'paid' ? a.amount : Math.max(0, a.amount - a.paid_amount);
+        const remB = b.status === 'paid' ? b.amount : Math.max(0, b.amount - b.paid_amount);
+        return remB - remA;
+      });
+    } else if (sortBy === 'newest') {
+      sorted.sort((a, b) => (b.created_at ?? '').localeCompare(a.created_at ?? ''));
+    }
+    return sorted;
+  }, [debts, query, statusFilter, dueFilter, sortBy]);
+
   const dueByDate = useMemo(() => {
     const map = new Map<string, Debt[]>();
-    for (const d of debts) {
+    for (const d of filteredDebts) {
       if (!d.due_date) continue;
       const arr = map.get(d.due_date) ?? [];
       arr.push(d);
       map.set(d.due_date, arr);
     }
     return map;
-  }, [debts]);
+  }, [filteredDebts]);
 
   const selectedDateDebts = useMemo(
-    () => debts.filter((d) => d.due_date === selectedDate),
-    [debts, selectedDate]
+    () => filteredDebts.filter((d) => d.due_date === selectedDate),
+    [filteredDebts, selectedDate]
   );
 
-  const undatedDebts = useMemo(() => debts.filter((d) => !d.due_date), [debts]);
+  const undatedDebts = useMemo(() => filteredDebts.filter((d) => !d.due_date), [filteredDebts]);
 
   const openNewDebtOnDate = (date: string) => {
     setEditingDebt(null);
@@ -499,7 +569,7 @@ export function DebtsPage() {
           <h1 className="text-[20px] font-semibold tracking-[-0.02em] md:text-[22px]">Hutang & Piutang</h1>
           <p className="text-xs text-(--text-secondary)">Pantau tagihan, cicilan, dan tanggal jatuh tempo</p>
         </div>
-        <button type="button" onClick={openNewDebt} className="btn-primary !min-h-[38px] text-xs">
+        <button type="button" onClick={openNewDebt} className="btn-primary min-h-9.5! text-xs">
           <Plus className="h-4 w-4" strokeWidth={2} />
           {tab === 'debt' ? 'Catat Hutang' : 'Catat Piutang'}
         </button>
@@ -518,7 +588,7 @@ export function DebtsPage() {
               key={item.id}
               type="button"
               onClick={() => setTab(item.id)}
-              className={`min-h-[36px] rounded-md px-3.5 text-xs font-semibold transition-colors ${
+              className={`min-h-9 rounded-md px-3.5 text-xs font-semibold transition-colors ${
                 tab === item.id
                   ? 'bg-(--bg-surface) text-(--text-primary) shadow-xs'
                   : 'text-(--text-secondary) hover:text-(--text-primary)'
@@ -591,6 +661,79 @@ export function DebtsPage() {
 
       {error && <ErrorBanner message={error} onRetry={load} />}
 
+      {/* Filter Bar */}
+      {debts.length > 0 && (
+        <div className="ledger-card space-y-2.5 p-3.5">
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-(--text-muted)" />
+              <input
+                type="text"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Cari nama / catatan..."
+                className="ledger-input min-h-10! pl-9"
+              />
+            </div>
+
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value as typeof statusFilter)}
+              className="ledger-input min-h-10!"
+              aria-label="Filter status"
+            >
+              <option value="all">Semua status</option>
+              <option value="unpaid">Belum Lunas</option>
+              <option value="partial">Cicilan</option>
+              <option value="paid">Lunas</option>
+              <option value="overdue">Jatuh Tempo (Telat)</option>
+            </select>
+
+            <select
+              value={dueFilter}
+              onChange={(e) => setDueFilter(e.target.value as typeof dueFilter)}
+              className="ledger-input min-h-10!"
+              aria-label="Filter jatuh tempo"
+            >
+              <option value="all">Semua jatuh tempo</option>
+              <option value="overdue">Lewat jatuh tempo</option>
+              <option value="next7">7 hari ke depan</option>
+              <option value="thisMonth">Bulan ini</option>
+              <option value="none">Tanpa tanggal</option>
+            </select>
+
+            <select
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
+              className="ledger-input min-h-10!"
+              aria-label="Urutkan"
+            >
+              <option value="custom">Urutan kustom</option>
+              <option value="dueAsc">Jatuh tempo terdekat</option>
+              <option value="amountDesc">Nominal terbesar</option>
+              <option value="newest">Terbaru dicatat</option>
+            </select>
+          </div>
+
+          {hasActiveFilters && (
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5 text-xs">
+              <span className="text-(--text-secondary) tabular-nums">
+                Menampilkan <strong className="text-(--text-primary)">{filteredDebts.length}</strong> dari{' '}
+                {debts.length} catatan
+              </span>
+              <button
+                type="button"
+                onClick={resetFilters}
+                className="inline-flex items-center gap-1 rounded-md px-2 py-1 font-medium text-(--text-secondary) transition-colors hover:bg-(--bg-subtle) hover:text-(--text-primary)"
+              >
+                <X className="h-3.5 w-3.5" strokeWidth={1.75} />
+                Reset filter
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
       {loading ? (
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
           {[1, 2, 3, 4].map((i) => (
@@ -607,10 +750,24 @@ export function DebtsPage() {
               <button
                 type="button"
                 onClick={openNewDebt}
-                className="btn-primary !min-h-[38px] text-xs"
+                className="btn-primary min-h-9.5! text-xs"
               >
                 <Plus className="h-4 w-4" strokeWidth={2} />
                 {tab === 'debt' ? 'Catat Hutang' : 'Catat Piutang'}
+              </button>
+            }
+          />
+        </div>
+      ) : filteredDebts.length === 0 ? (
+        <div className="ledger-card">
+          <EmptyState
+            icon={Search}
+            title="Tidak ada catatan yang cocok"
+            description="Coba ubah kata kunci pencarian atau reset filter yang aktif."
+            action={
+              <button type="button" onClick={resetFilters} className="btn-secondary min-h-9.5! text-xs">
+                <X className="h-3.5 w-3.5" strokeWidth={1.75} />
+                Reset Filter
               </button>
             }
           />
@@ -628,7 +785,7 @@ export function DebtsPage() {
                 >
                   <ChevronLeft className="h-4 w-4" strokeWidth={1.75} />
                 </button>
-                <span className="min-w-[120px] px-2 text-center text-xs font-semibold tabular-nums">
+                <span className="min-w-30 px-2 text-center text-xs font-semibold tabular-nums">
                   {formatMonthLabel(calMonth)}
                 </span>
                 <button
@@ -684,7 +841,7 @@ export function DebtsPage() {
                       if (!cell.inMonth) setCalMonth(cell.date.slice(0, 7));
                       setSelectedDate(cell.date);
                     }}
-                    className={`flex min-h-[60px] flex-col items-start justify-between p-1.5 text-left transition-colors sm:min-h-[82px] sm:p-2 ${
+                    className={`flex min-h-15 flex-col items-start justify-between p-1.5 text-left transition-colors sm:min-h-20.5 sm:p-2 ${
                       isSelected
                         ? 'bg-(--bg-subtle) ring-2 ring-inset ring-(--accent)'
                         : cell.inMonth
@@ -751,7 +908,7 @@ export function DebtsPage() {
               <button
                 type="button"
                 onClick={() => openNewDebtOnDate(selectedDate)}
-                className="btn-secondary !min-h-[32px] px-2.5 text-xs"
+                className="btn-secondary min-h-8! px-2.5 text-xs"
               >
                 <Plus className="h-3.5 w-3.5" strokeWidth={2} />
                 Catat di tanggal ini
@@ -801,7 +958,7 @@ export function DebtsPage() {
         >
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
             {KANBAN_COLUMNS.map((col) => {
-              const colItems = debts.filter((d) => d.status === col.id);
+              const colItems = filteredDebts.filter((d) => d.status === col.id);
               const colTotal = colItems.reduce(
                 (sum, d) => sum + (col.id === 'paid' ? d.amount : Math.max(0, d.amount - d.paid_amount)),
                 0
@@ -834,9 +991,9 @@ export function DebtsPage() {
           onDragEnd={handleDragEndGrid}
           onDragCancel={handleDragCancel}
         >
-          <SortableContext items={debts.map((d) => d.id)} strategy={rectSortingStrategy}>
+          <SortableContext items={filteredDebts.map((d) => d.id)} strategy={rectSortingStrategy}>
             <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-              {debts.map((item) => (
+              {filteredDebts.map((item) => (
                 <SortableDebtCard
                   key={item.id}
                   item={item}

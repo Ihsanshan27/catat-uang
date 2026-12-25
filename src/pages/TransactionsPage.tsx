@@ -9,7 +9,9 @@ import {
   Pencil,
   Plus,
   Search,
+  SlidersHorizontal,
   Trash2,
+  X,
 } from 'lucide-react';
 import { api } from '../lib/api';
 import {
@@ -20,12 +22,14 @@ import {
   formatMonthLabel,
   formatRupiah,
   formatRupiahShort,
+  parseRupiahInput,
   shiftMonth,
   todayISO,
 } from '../lib/format';
 import { getCategoryIcon } from '../lib/icons';
 import { useToast } from '../context/ToastContext';
 import type { Category, Transaction, Wallet } from '../types';
+import { AmountInput } from '../components/AmountInput';
 import { EmptyState, ErrorBanner } from '../components/StateViews';
 import { TransactionModal } from '../components/TransactionModal';
 
@@ -43,6 +47,12 @@ export function TransactionsPage() {
   const [typeFilter, setTypeFilter] = useState<string>('');
   const [walletFilter, setWalletFilter] = useState<string>('');
   const [categoryFilter, setCategoryFilter] = useState<string>('');
+  const [sourceFilter, setSourceFilter] = useState<string>('');
+  const [startDate, setStartDate] = useState<string>('');
+  const [endDate, setEndDate] = useState<string>('');
+  const [minAmountStr, setMinAmountStr] = useState<string>('');
+  const [maxAmountStr, setMaxAmountStr] = useState<string>('');
+  const [showAdvanced, setShowAdvanced] = useState(false);
   const [query, setQuery] = useState('');
 
   const [transactions, setTransactions] = useState<Transaction[]>([]);
@@ -67,14 +77,51 @@ export function TransactionsPage() {
     }
   }, []);
 
+  const hasCustomDateRange = startDate !== '' || endDate !== '';
+  const advancedFilterCount =
+    (startDate ? 1 : 0) +
+    (endDate ? 1 : 0) +
+    (minAmountStr ? 1 : 0) +
+    (maxAmountStr ? 1 : 0) +
+    (sourceFilter ? 1 : 0);
+  const hasAnyFilter =
+    query.trim() !== '' ||
+    typeFilter !== '' ||
+    walletFilter !== '' ||
+    categoryFilter !== '' ||
+    advancedFilterCount > 0;
+
+  const resetFilters = () => {
+    setQuery('');
+    setTypeFilter('');
+    setWalletFilter('');
+    setCategoryFilter('');
+    setSourceFilter('');
+    setStartDate('');
+    setEndDate('');
+    setMinAmountStr('');
+    setMaxAmountStr('');
+  };
+
   const loadTransactions = useCallback(async () => {
     setLoading(true);
     setError('');
     try {
-      const params = new URLSearchParams({ month });
+      const params = new URLSearchParams();
+      if (hasCustomDateRange) {
+        if (startDate) params.set('startDate', startDate);
+        if (endDate) params.set('endDate', endDate);
+      } else {
+        params.set('month', month);
+      }
       if (typeFilter) params.set('type', typeFilter);
       if (walletFilter) params.set('walletId', walletFilter);
       if (categoryFilter) params.set('categoryId', categoryFilter);
+      if (sourceFilter) params.set('source', sourceFilter);
+      const minVal = parseRupiahInput(minAmountStr);
+      const maxVal = parseRupiahInput(maxAmountStr);
+      if (minVal > 0) params.set('minAmount', String(minVal));
+      if (maxVal > 0) params.set('maxAmount', String(maxVal));
       if (query.trim()) params.set('q', query.trim());
 
       const res = await api<{ transactions: Transaction[] }>(`/api/transactions?${params.toString()}`);
@@ -84,7 +131,19 @@ export function TransactionsPage() {
     } finally {
       setLoading(false);
     }
-  }, [month, typeFilter, walletFilter, categoryFilter, query]);
+  }, [
+    month,
+    hasCustomDateRange,
+    startDate,
+    endDate,
+    typeFilter,
+    walletFilter,
+    categoryFilter,
+    sourceFilter,
+    minAmountStr,
+    maxAmountStr,
+    query,
+  ]);
 
   useEffect(() => {
     loadMeta();
@@ -267,7 +326,7 @@ export function TransactionsPage() {
             type="button"
             onClick={handleExportCsv}
             disabled={transactions.length === 0}
-            className="btn-secondary !min-h-[38px] text-xs"
+            className="btn-secondary min-h-9.5! text-xs"
           >
             <Download className="h-3.5 w-3.5" strokeWidth={1.75} />
             CSV
@@ -278,7 +337,7 @@ export function TransactionsPage() {
               setEditingTx(null);
               setModalOpen(true);
             }}
-            className="btn-primary !min-h-[38px] text-xs"
+            className="btn-primary min-h-9.5! text-xs"
           >
             <Plus className="h-4 w-4" strokeWidth={2} />
             Tambah
@@ -289,22 +348,24 @@ export function TransactionsPage() {
       {/* Filters */}
       <div className="ledger-card space-y-3 p-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="inline-flex items-center rounded-lg border border-(--border-hairline) bg-(--bg-canvas)">
+          <div className={`inline-flex items-center rounded-lg border border-(--border-hairline) bg-(--bg-canvas) ${hasCustomDateRange ? 'opacity-50' : ''}`}>
             <button
               type="button"
               onClick={() => changeMonth(-1)}
-              className="flex h-9 w-9 items-center justify-center rounded-l-lg text-(--text-secondary) hover:bg-(--bg-subtle)"
+              disabled={hasCustomDateRange}
+              className="flex h-9 w-9 items-center justify-center rounded-l-lg text-(--text-secondary) hover:bg-(--bg-subtle) disabled:cursor-not-allowed"
               aria-label="Bulan sebelumnya"
             >
               <ChevronLeft className="h-4 w-4" strokeWidth={1.75} />
             </button>
-            <span className="min-w-[120px] px-2 text-center text-xs font-semibold tabular-nums">
-              {formatMonthLabel(month)}
+            <span className="min-w-30 px-2 text-center text-xs font-semibold tabular-nums">
+              {hasCustomDateRange ? 'Rentang Kustom' : formatMonthLabel(month)}
             </span>
             <button
               type="button"
               onClick={() => changeMonth(1)}
-              className="flex h-9 w-9 items-center justify-center rounded-r-lg text-(--text-secondary) hover:bg-(--bg-subtle)"
+              disabled={hasCustomDateRange}
+              className="flex h-9 w-9 items-center justify-center rounded-r-lg text-(--text-secondary) hover:bg-(--bg-subtle) disabled:cursor-not-allowed"
               aria-label="Bulan berikutnya"
             >
               <ChevronRight className="h-4 w-4" strokeWidth={1.75} />
@@ -364,13 +425,13 @@ export function TransactionsPage() {
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Cari catatan / kategori..."
-              className="ledger-input !min-h-[40px] pl-9"
+              className="ledger-input min-h-10! pl-9"
             />
           </div>
           <select
             value={typeFilter}
             onChange={(e) => setTypeFilter(e.target.value)}
-            className="ledger-input !min-h-[40px]"
+            className="ledger-input min-h-10!"
             aria-label="Filter tipe"
           >
             <option value="">Semua tipe</option>
@@ -381,7 +442,7 @@ export function TransactionsPage() {
           <select
             value={walletFilter}
             onChange={(e) => setWalletFilter(e.target.value)}
-            className="ledger-input !min-h-[40px]"
+            className="ledger-input min-h-10!"
             aria-label="Filter dompet"
           >
             <option value="">Semua dompet</option>
@@ -394,7 +455,7 @@ export function TransactionsPage() {
           <select
             value={categoryFilter}
             onChange={(e) => setCategoryFilter(e.target.value)}
-            className="ledger-input !min-h-[40px]"
+            className="ledger-input min-h-10!"
             aria-label="Filter kategori"
           >
             <option value="">Semua kategori</option>
@@ -405,6 +466,100 @@ export function TransactionsPage() {
             ))}
           </select>
         </div>
+
+        {/* Advanced filter toggle + actions */}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={() => setShowAdvanced((v) => !v)}
+            className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium text-(--text-secondary) transition-colors hover:bg-(--bg-subtle) hover:text-(--text-primary)"
+          >
+            <SlidersHorizontal className="h-3.5 w-3.5" strokeWidth={1.75} />
+            Filter lanjutan
+            {advancedFilterCount > 0 && (
+              <span className="rounded-md bg-(--accent) px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-(--accent-fg)">
+                {advancedFilterCount}
+              </span>
+            )}
+          </button>
+
+          {hasAnyFilter && (
+            <button
+              type="button"
+              onClick={resetFilters}
+              className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-(--text-secondary) transition-colors hover:bg-(--bg-subtle) hover:text-(--text-primary)"
+            >
+              <X className="h-3.5 w-3.5" strokeWidth={1.75} />
+              Reset filter
+            </button>
+          )}
+        </div>
+
+        {showAdvanced && (
+          <div className="grid grid-cols-1 gap-2.5 border-t border-(--border-hairline) pt-3 sm:grid-cols-2 lg:grid-cols-5">
+            <div>
+              <label htmlFor="tx-filter-start" className="mb-1 block text-[11px] font-medium text-(--text-muted)">
+                Dari Tanggal
+              </label>
+              <input
+                id="tx-filter-start"
+                type="date"
+                value={startDate}
+                onChange={(e) => setStartDate(e.target.value)}
+                className="ledger-input min-h-10! tabular-nums"
+              />
+            </div>
+            <div>
+              <label htmlFor="tx-filter-end" className="mb-1 block text-[11px] font-medium text-(--text-muted)">
+                Sampai Tanggal
+              </label>
+              <input
+                id="tx-filter-end"
+                type="date"
+                value={endDate}
+                onChange={(e) => setEndDate(e.target.value)}
+                className="ledger-input min-h-10! tabular-nums"
+              />
+            </div>
+            <div>
+              <label htmlFor="tx-filter-min" className="mb-1 block text-[11px] font-medium text-(--text-muted)">
+                Nominal Minimal
+              </label>
+              <AmountInput
+                id="tx-filter-min"
+                value={minAmountStr}
+                onChange={setMinAmountStr}
+                placeholder="0"
+              />
+            </div>
+            <div>
+              <label htmlFor="tx-filter-max" className="mb-1 block text-[11px] font-medium text-(--text-muted)">
+                Nominal Maksimal
+              </label>
+              <AmountInput
+                id="tx-filter-max"
+                value={maxAmountStr}
+                onChange={setMaxAmountStr}
+                placeholder="Tanpa batas"
+              />
+            </div>
+            <div>
+              <label htmlFor="tx-filter-source" className="mb-1 block text-[11px] font-medium text-(--text-muted)">
+                Asal Transaksi
+              </label>
+              <select
+                id="tx-filter-source"
+                value={sourceFilter}
+                onChange={(e) => setSourceFilter(e.target.value)}
+                className="ledger-input min-h-10!"
+              >
+                <option value="">Semua asal</option>
+                <option value="regular">Transaksi biasa</option>
+                <option value="debt">Cicilan hutang/piutang</option>
+              </select>
+            </div>
+          </div>
+        )}
       </div>
 
       {error && <ErrorBanner message={error} onRetry={loadTransactions} />}
@@ -443,7 +598,7 @@ export function TransactionsPage() {
                       }
                       setSelectedDate(cell.date);
                     }}
-                    className={`flex min-h-[60px] flex-col items-start justify-between p-1.5 text-left transition-colors sm:min-h-[82px] sm:p-2 ${
+                    className={`flex min-h-15 flex-col items-start justify-between p-1.5 text-left transition-colors sm:min-h-20.5 sm:p-2 ${
                       isSelected
                         ? 'bg-(--bg-subtle) ring-2 ring-inset ring-(--accent)'
                         : cell.inMonth
@@ -509,7 +664,7 @@ export function TransactionsPage() {
                   setEditingTx(null);
                   setModalOpen(true);
                 }}
-                className="btn-secondary !min-h-[32px] px-2.5 text-xs"
+                className="btn-secondary min-h-8! px-2.5 text-xs"
               >
                 <Plus className="h-3.5 w-3.5" strokeWidth={2} />
                 Catat di tanggal ini
@@ -541,7 +696,7 @@ export function TransactionsPage() {
                   setEditingTx(null);
                   setModalOpen(true);
                 }}
-                className="btn-primary !min-h-[38px] text-xs"
+                className="btn-primary min-h-9.5! text-xs"
               >
                 <Plus className="h-4 w-4" strokeWidth={2} />
                 Catat Transaksi

@@ -22,6 +22,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
   const today = new Date().toISOString().slice(0, 10);
   const monthParam = url.searchParams.get('month');
   const month = monthParam && /^\d{4}-\d{2}$/.test(monthParam) ? monthParam : today.slice(0, 7);
+  const walletIdParam = url.searchParams.get('walletId') || '';
 
   const walletsRes = await env.DB.prepare(
     `SELECT
@@ -40,16 +41,20 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
     .all<{ id: string; name: string; type: string; color: string; balance: number }>();
 
   const wallets = walletsRes.results ?? [];
-  const totalBalance = wallets.reduce((sum, w) => sum + Number(w.balance ?? 0), 0);
+  const selectedWallet = walletIdParam ? wallets.find((w) => w.id === walletIdParam) : undefined;
+  const activeWalletId = selectedWallet?.id ?? null;
+  const totalBalance = selectedWallet
+    ? Number(selectedWallet.balance ?? 0)
+    : wallets.reduce((sum, w) => sum + Number(w.balance ?? 0), 0);
 
   const monthTotals = await env.DB.prepare(
     `SELECT
        COALESCE(SUM(CASE WHEN type = 'income' THEN amount ELSE 0 END), 0) AS income,
        COALESCE(SUM(CASE WHEN type = 'expense' THEN amount ELSE 0 END), 0) AS expense
      FROM transactions
-     WHERE user_id = ? AND strftime('%Y-%m', tx_date) = ?`
+     WHERE user_id = ? AND strftime('%Y-%m', tx_date) = ?${activeWalletId ? ' AND wallet_id = ?' : ''}`
   )
-    .bind(auth.user.id, month)
+    .bind(...(activeWalletId ? [auth.user.id, month, activeWalletId] : [auth.user.id, month]))
     .first<{ income: number; expense: number }>();
 
   const debtTotals = await env.DB.prepare(
@@ -79,10 +84,14 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
        COALESCE(SUM(CASE WHEN type = 'income' THEN amount ELSE 0 END), 0) AS income,
        COALESCE(SUM(CASE WHEN type = 'expense' THEN amount ELSE 0 END), 0) AS expense
      FROM transactions
-     WHERE user_id = ? AND strftime('%Y-%m', tx_date) >= ? AND strftime('%Y-%m', tx_date) <= ?
+     WHERE user_id = ? AND strftime('%Y-%m', tx_date) >= ? AND strftime('%Y-%m', tx_date) <= ?${activeWalletId ? ' AND wallet_id = ?' : ''}
      GROUP BY ym`
   )
-    .bind(auth.user.id, months[0], months[months.length - 1])
+    .bind(
+      ...(activeWalletId
+        ? [auth.user.id, months[0], months[months.length - 1], activeWalletId]
+        : [auth.user.id, months[0], months[months.length - 1]])
+    )
     .all<{ ym: string; income: number; expense: number }>();
 
   const trendMap = new Map((trendRes.results ?? []).map((r) => [r.ym, r]));
@@ -99,12 +108,12 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
        SUM(t.amount) AS total
      FROM transactions t
      LEFT JOIN categories c ON c.id = t.category_id
-     WHERE t.user_id = ? AND t.type = 'expense' AND strftime('%Y-%m', t.tx_date) = ?
+     WHERE t.user_id = ? AND t.type = 'expense' AND strftime('%Y-%m', t.tx_date) = ?${activeWalletId ? ' AND t.wallet_id = ?' : ''}
      GROUP BY COALESCE(c.id, 'uncategorized')
      ORDER BY total DESC
      LIMIT 6`
   )
-    .bind(auth.user.id, month)
+    .bind(...(activeWalletId ? [auth.user.id, month, activeWalletId] : [auth.user.id, month]))
     .all<{ name: string; color: string; total: number }>();
 
   const recentTxRes = await env.DB.prepare(
@@ -116,11 +125,11 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
      INNER JOIN wallets w ON w.id = t.wallet_id
      LEFT JOIN wallets tw ON tw.id = t.to_wallet_id
      LEFT JOIN categories c ON c.id = t.category_id
-     WHERE t.user_id = ?
+     WHERE t.user_id = ?${activeWalletId ? ' AND (t.wallet_id = ? OR t.to_wallet_id = ?)' : ''}
      ORDER BY t.tx_date DESC, t.created_at DESC
      LIMIT 7`
   )
-    .bind(auth.user.id)
+    .bind(...(activeWalletId ? [auth.user.id, activeWalletId, activeWalletId] : [auth.user.id]))
     .all();
 
   return json({

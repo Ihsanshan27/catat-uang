@@ -31,6 +31,7 @@ import { EmptyState, ErrorBanner } from '../components/StateViews';
 export function DashboardPage() {
   const { theme } = useTheme();
   const [month, setMonth] = useState(currentMonthISO());
+  const [walletId, setWalletId] = useState('');
   const [data, setData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -39,14 +40,16 @@ export function DashboardPage() {
     setLoading(true);
     setError('');
     try {
-      const res = await api<DashboardData>(`/api/dashboard?month=${month}`);
+      const params = new URLSearchParams({ month });
+      if (walletId) params.set('walletId', walletId);
+      const res = await api<DashboardData>(`/api/dashboard?${params.toString()}`);
       setData(res);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Gagal memuat ringkasan.');
     } finally {
       setLoading(false);
     }
-  }, [month]);
+  }, [month, walletId]);
 
   useEffect(() => {
     load();
@@ -68,33 +71,51 @@ export function DashboardPage() {
 
   return (
     <div className="space-y-6">
-      {/* Header & Month Switcher */}
+      {/* Header & Filters */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-[20px] font-semibold tracking-[-0.02em] md:text-[22px]">Ringkasan</h1>
           <p className="text-xs text-(--text-secondary)">Posisi saldo, arus kas, dan tagihan aktif</p>
         </div>
 
-        <div className="inline-flex items-center rounded-lg border border-(--border-hairline) bg-(--bg-surface)">
-          <button
-            type="button"
-            onClick={() => setMonth((m) => shiftMonth(m, -1))}
-            aria-label="Bulan sebelumnya"
-            className="flex h-9 w-9 items-center justify-center rounded-l-lg text-(--text-secondary) hover:bg-(--bg-subtle) hover:text-(--text-primary)"
-          >
-            <ChevronLeft className="h-4 w-4" strokeWidth={1.75} />
-          </button>
-          <span className="min-w-[122px] px-2 text-center text-xs font-semibold tabular-nums">
-            {formatMonthLabel(month)}
-          </span>
-          <button
-            type="button"
-            onClick={() => setMonth((m) => shiftMonth(m, 1))}
-            aria-label="Bulan berikutnya"
-            className="flex h-9 w-9 items-center justify-center rounded-r-lg text-(--text-secondary) hover:bg-(--bg-subtle) hover:text-(--text-primary)"
-          >
-            <ChevronRight className="h-4 w-4" strokeWidth={1.75} />
-          </button>
+        <div className="flex flex-wrap items-center gap-2">
+          {(data?.wallets ?? []).length > 0 && (
+            <select
+              value={walletId}
+              onChange={(e) => setWalletId(e.target.value)}
+              aria-label="Filter dompet"
+              className="ledger-input min-h-9! w-auto! pr-8 text-xs font-medium"
+            >
+              <option value="">Semua dompet</option>
+              {(data?.wallets ?? []).map((w) => (
+                <option key={w.id} value={w.id}>
+                  {w.name}
+                </option>
+              ))}
+            </select>
+          )}
+
+          <div className="inline-flex items-center rounded-lg border border-(--border-hairline) bg-(--bg-surface)">
+            <button
+              type="button"
+              onClick={() => setMonth((m) => shiftMonth(m, -1))}
+              aria-label="Bulan sebelumnya"
+              className="flex h-9 w-9 items-center justify-center rounded-l-lg text-(--text-secondary) hover:bg-(--bg-subtle) hover:text-(--text-primary)"
+            >
+              <ChevronLeft className="h-4 w-4" strokeWidth={1.75} />
+            </button>
+            <span className="min-w-30.5 px-2 text-center text-xs font-semibold tabular-nums">
+              {formatMonthLabel(month)}
+            </span>
+            <button
+              type="button"
+              onClick={() => setMonth((m) => shiftMonth(m, 1))}
+              aria-label="Bulan berikutnya"
+              className="flex h-9 w-9 items-center justify-center rounded-r-lg text-(--text-secondary) hover:bg-(--bg-subtle) hover:text-(--text-primary)"
+            >
+              <ChevronRight className="h-4 w-4" strokeWidth={1.75} />
+            </button>
+          </div>
         </div>
       </div>
 
@@ -116,7 +137,9 @@ export function DashboardPage() {
             <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
               <div>
                 <p className="text-[11px] font-medium uppercase tracking-[0.04em] text-(--text-muted)">
-                  Total Saldo Dompet
+                  {walletId
+                    ? `Saldo ${data?.wallets.find((w) => w.id === walletId)?.name ?? 'Dompet'}`
+                    : 'Total Saldo Dompet'}
                 </p>
                 <p className="mt-2 text-[30px] font-semibold leading-none tracking-[-0.03em] tabular-nums md:text-[36px]">
                   {formatRupiah(data?.totalBalance ?? 0)}
@@ -133,16 +156,26 @@ export function DashboardPage() {
                 </p>
               </div>
               <div className="flex flex-wrap gap-2">
-                {(data?.wallets ?? []).slice(0, 4).map((w) => (
-                  <div
-                    key={w.id}
-                    className="flex items-center gap-2 rounded-lg bg-(--bg-subtle) px-2.5 py-1.5 text-xs"
-                  >
-                    <span className="h-2 w-2 rounded-full" style={{ backgroundColor: w.color }} />
-                    <span className="text-(--text-secondary)">{w.name}</span>
-                    <span className="font-semibold tabular-nums">{formatRupiahShort(w.balance)}</span>
-                  </div>
-                ))}
+                {(data?.wallets ?? []).slice(0, 4).map((w) => {
+                  const selected = walletId === w.id;
+                  return (
+                    <button
+                      key={w.id}
+                      type="button"
+                      onClick={() => setWalletId((prev) => (prev === w.id ? '' : w.id))}
+                      aria-pressed={selected}
+                      className={`flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs transition-colors ${
+                        selected
+                          ? 'bg-(--bg-surface) ring-2 ring-(--accent)'
+                          : 'bg-(--bg-subtle) hover:opacity-85'
+                      }`}
+                    >
+                      <span className="h-2 w-2 rounded-full" style={{ backgroundColor: w.color }} />
+                      <span className="text-(--text-secondary)">{w.name}</span>
+                      <span className="font-semibold tabular-nums">{formatRupiahShort(w.balance)}</span>
+                    </button>
+                  );
+                })}
               </div>
             </div>
           </section>
