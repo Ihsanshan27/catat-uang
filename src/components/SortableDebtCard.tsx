@@ -11,7 +11,7 @@ import {
   Pencil,
   Trash2,
 } from 'lucide-react';
-import { formatCreatedAt, formatDateShort, formatRupiah, isOverdue } from '../lib/format';
+import { daysUntil, formatCreatedAt, formatDateShort, formatRupiah, isOverdue } from '../lib/format';
 import type { Debt } from '../types';
 
 interface DebtCardContentProps {
@@ -40,6 +40,31 @@ export function DebtCardContent({
   const remaining = Math.max(0, item.amount - item.paid_amount);
   const pct = item.amount > 0 ? Math.min(100, Math.round((item.paid_amount / item.amount) * 100)) : 0;
   const overdue = isOverdue(item.due_date, item.status);
+  const dueDays = item.due_date ? daysUntil(item.due_date) : null;
+
+  const isPaid = item.status === 'paid';
+  const isPartial = item.status === 'partial';
+  const lineFillPct = isPaid ? 100 : isPartial ? Math.max(50, pct) : 0;
+  const lineColor = isPaid ? 'var(--income)' : isPartial ? 'var(--warning)' : 'var(--border-hairline)';
+
+  let timelineCenterText = 'Belum dibayar';
+  let timelineCenterClass = 'text-(--text-muted)';
+  if (isPaid) {
+    timelineCenterText = '100% terbayar';
+    timelineCenterClass = 'text-(--income)';
+  } else if (isPartial) {
+    timelineCenterText = `${pct}% terbayar`;
+    timelineCenterClass = 'text-(--warning)';
+  } else if (overdue && dueDays !== null) {
+    timelineCenterText = `Lewat ${Math.abs(dueDays)} hari`;
+    timelineCenterClass = 'text-(--expense)';
+  } else if (dueDays === 0) {
+    timelineCenterText = 'Jatuh tempo hari ini';
+    timelineCenterClass = 'text-(--warning)';
+  } else if (dueDays !== null && dueDays > 0) {
+    timelineCenterText = `${dueDays} hari lagi`;
+    timelineCenterClass = dueDays <= 7 ? 'text-(--warning)' : 'text-(--text-secondary)';
+  }
 
   let badgeLabel = 'Belum Lunas';
   let badgeClass = 'bg-slate-500/10 text-(--neutral)';
@@ -109,14 +134,57 @@ export function DebtCardContent({
           <span className="text-xs text-(--text-muted) tabular-nums">dari {formatRupiah(item.amount)}</span>
         </div>
 
-        <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-(--bg-subtle)">
-          <div
-            className="h-full rounded-full transition-all"
-            style={{
-              width: `${pct}%`,
-              backgroundColor: item.status === 'paid' ? 'var(--income)' : 'var(--accent)',
-            }}
-          />
+        {/* Timeline sampai lunas */}
+        <div className="mt-3">
+          <div className="relative flex items-center justify-between">
+            {/* Base track */}
+            <div className="h-1 w-full rounded-full bg-(--bg-subtle)" />
+            {/* Active fill */}
+            <div
+              className="absolute left-0 h-1 rounded-full transition-all duration-300"
+              style={{
+                width: `${lineFillPct}%`,
+                backgroundColor: lineColor,
+              }}
+            />
+            {/* Step 1: Dicatat */}
+            <span
+              className={`absolute left-0 h-2.5 w-2.5 rounded-full border-2 border-(--bg-surface) ${
+                isPaid ? 'bg-(--income)' : 'bg-(--accent)'
+              }`}
+              title="Dicatat"
+            />
+            {/* Step 2: Cicilan */}
+            <span
+              className={`absolute left-1/2 h-2.5 w-2.5 -translate-x-1/2 rounded-full border-2 border-(--bg-surface) ${
+                isPaid
+                  ? 'bg-(--income)'
+                  : isPartial
+                  ? 'bg-(--warning)'
+                  : 'bg-(--border-hairline)'
+              }`}
+              title="Cicilan"
+            />
+            {/* Step 3: Lunas */}
+            <span
+              className={`absolute right-0 h-2.5 w-2.5 rounded-full border-2 border-(--bg-surface) ${
+                isPaid
+                  ? 'bg-(--income)'
+                  : overdue
+                  ? 'bg-(--expense)'
+                  : 'bg-(--border-hairline)'
+              }`}
+              title="Lunas"
+            />
+          </div>
+
+          <div className="mt-1.5 flex items-center justify-between gap-2 text-[10px] font-medium tabular-nums">
+            <span className="text-(--text-muted)">Dicatat</span>
+            <span className={`truncate ${timelineCenterClass}`}>{timelineCenterText}</span>
+            <span className={isPaid ? 'text-(--income)' : overdue ? 'text-(--expense)' : 'text-(--text-muted)'}>
+              Lunas
+            </span>
+          </div>
         </div>
 
         {item.note && <p className="mt-2.5 line-clamp-2 text-xs text-(--text-secondary)">{item.note}</p>}
