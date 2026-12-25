@@ -78,7 +78,7 @@ export function Select({
       {open && (
         <ul
           role="listbox"
-          className="absolute left-0 right-0 z-30 mt-1.5 max-h-60 min-w-44 overflow-y-auto rounded-xl border border-(--border-hairline) bg-(--bg-surface) p-1 shadow-md"
+          className="animate-popover-in absolute left-0 right-0 z-30 mt-1.5 max-h-60 min-w-44 overflow-y-auto rounded-xl border border-(--border-hairline) bg-(--bg-surface) p-1 shadow-md"
         >
           {options.map((opt) => {
             const active = opt.value === value;

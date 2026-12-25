@@ -785,7 +785,7 @@ export function DebtsPage() {
           />
         </div>
       ) : viewMode === 'calendar' ? (
-        <div className="space-y-4">
+        <div key={`${tab}-calendar`} className="animate-card-in space-y-4">
           <div className="ledger-card overflow-hidden">
             <div className="flex items-center justify-between border-b border-(--border-hairline) px-4 py-3">
               <div className="inline-flex items-center rounded-lg border border-(--border-hairline) bg-(--bg-canvas)">
@@ -968,7 +968,7 @@ export function DebtsPage() {
           onDragEnd={handleDragEndKanban}
           onDragCancel={handleDragCancel}
         >
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+          <div key={`${tab}-kanban`} className="animate-card-in grid grid-cols-1 gap-4 lg:grid-cols-3">
             {KANBAN_COLUMNS.map((col) => {
               const colItems = filteredDebts.filter((d) => d.status === col.id);
               const colTotal = colItems.reduce(
@@ -1004,7 +1004,7 @@ export function DebtsPage() {
           onDragCancel={handleDragCancel}
         >
           <SortableContext items={filteredDebts.map((d) => d.id)} strategy={rectSortingStrategy}>
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+            <div key={`${tab}-grid`} className="animate-card-in grid grid-cols-1 gap-3 md:grid-cols-2">
               {filteredDebts.map((item) => (
                 <SortableDebtCard
                   key={item.id}

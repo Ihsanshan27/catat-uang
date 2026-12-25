@@ -119,7 +119,10 @@ export function Layout({ children, onDataChanged }: { children: ReactNode; onDat
 
       {/* Main Content */}
       <main className="lg:pl-[232px]">
-        <div className="mx-auto max-w-[1120px] px-4 py-5 pb-24 md:px-6 md:py-7 lg:px-8 lg:pb-10">
+        <div
+          key={location.pathname}
+          className="animate-page-in mx-auto max-w-[1120px] px-4 py-5 pb-24 md:px-6 md:py-7 lg:px-8 lg:pb-10"
+        >
           {children}
         </div>
       </main>

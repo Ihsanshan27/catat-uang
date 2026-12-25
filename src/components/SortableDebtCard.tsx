@@ -81,9 +81,9 @@ export function DebtCardContent({
 
   return (
     <div
-      className={`ledger-card flex flex-col justify-between p-4 select-none transition-shadow ${
-        isDragging ? 'opacity-35' : ''
-      } ${isOverlay ? 'shadow-lg ring-1 ring-(--accent)/40 cursor-grabbing' : ''}`}
+      className={`ledger-card flex flex-col justify-between p-4 select-none transition-[border-color,box-shadow,opacity,transform] duration-200 ${
+        isDragging ? 'opacity-35' : 'hover:border-(--text-muted)/45'
+      } ${isOverlay ? 'scale-[1.01] shadow-lg ring-1 ring-(--accent)/40 cursor-grabbing' : ''}`}
     >
       <div>
         <div className="flex items-start justify-between gap-2">
@@ -167,11 +167,11 @@ export function DebtCardContent({
             />
             {/* Step 3: Lunas */}
             <span
-              className={`absolute right-0 h-2.5 w-2.5 rounded-full border-2 border-(--bg-surface) ${
+              className={`absolute right-0 h-2.5 w-2.5 rounded-full border-2 border-(--bg-surface) transition-colors ${
                 isPaid
                   ? 'bg-(--income)'
                   : overdue
-                  ? 'bg-(--expense)'
+                  ? 'animate-pulse-overdue bg-(--expense)'
                   : 'bg-(--border-hairline)'
               }`}
               title="Lunas"
