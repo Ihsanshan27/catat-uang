@@ -2,17 +2,25 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } fro
 import {
   DndContext,
   DragOverlay,
+  KeyboardSensor,
   PointerSensor,
   TouchSensor,
   closestCenter,
-  closestCorners,
+  pointerWithin,
+  rectIntersection,
   useSensor,
   useSensors,
+  type CollisionDetection,
   type DragEndEvent,
   type DragOverEvent,
   type DragStartEvent,
 } from '@dnd-kit/core';
-import { SortableContext, arrayMove, rectSortingStrategy } from '@dnd-kit/sortable';
+import {
+  SortableContext,
+  arrayMove,
+  rectSortingStrategy,
+  sortableKeyboardCoordinates,
+} from '@dnd-kit/sortable';
 import {
   CalendarDays,
   ChevronLeft,
@@ -60,6 +68,47 @@ const KANBAN_COLUMNS: Array<{ id: Debt['status']; label: string; dotClass: strin
   { id: 'paid', label: 'Lunas', dotClass: 'bg-emerald-500' },
 ];
 
+const DEFAULT_COLLAPSED: Record<Debt['status'], boolean> = {
+  unpaid: false,
+  partial: false,
+  paid: false,
+};
+
+function rebaseDebtsToVisualOrder(currentDebts: Debt[], visualDebts: Debt[]): Debt[] {
+  const visualIds = new Set(visualDebts.map((d) => d.id));
+  const rest = currentDebts.filter((d) => !visualIds.has(d.id));
+  return [...visualDebts, ...rest];
+}
+
+const kanbanCollisionDetection: CollisionDetection = (args) => {
+  const pointerCollisions = pointerWithin(args);
+  if (pointerCollisions.length > 0) {
+    const cardHit = pointerCollisions.find((c) => !String(c.id).startsWith('column-'));
+    return cardHit ? [cardHit] : [pointerCollisions[0]];
+  }
+  const rectCollisions = rectIntersection(args);
+  if (rectCollisions.length > 0) {
+    return rectCollisions;
+  }
+  return closestCenter(args);
+};
+
+function resolveTargetStatus(
+  list: Debt[],
+  overId: string,
+  overData?: { type?: string; status?: Debt['status'] }
+): Debt['status'] | null {
+  if (overData?.type === 'column' && overData.status) {
+    return overData.status;
+  }
+  if (overId.startsWith('column-')) {
+    const col = overId.replace('column-', '');
+    if (col === 'unpaid' || col === 'partial' || col === 'paid') return col;
+  }
+  const overItem = list.find((d) => d.id === overId);
+  return overItem ? overItem.status : null;
+}
+
 export function DebtsPage() {
   const { toast } = useToast();
   const [tab, setTab] = useState<'debt' | 'receivable'>('debt');
@@ -80,10 +129,44 @@ export function DebtsPage() {
   const [activeId, setActiveId] = useState<string | null>(null);
   const dragSnapshotRef = useRef<Debt[] | null>(null);
   const [debts, setDebts] = useState<Debt[]>([]);
+  const debtsRef = useRef<Debt[]>(debts);
+  useEffect(() => {
+    debtsRef.current = debts;
+  }, [debts]);
+
+  const [collapsedCols, setCollapsedCols] = useState<Record<Debt['status'], boolean>>(() => {
+    try {
+      const saved = localStorage.getItem('catatuang-kanban-collapsed');
+      if (saved) {
+        const parsed = JSON.parse(saved) as Partial<Record<Debt['status'], boolean>>;
+        return {
+          unpaid: Boolean(parsed.unpaid),
+          partial: Boolean(parsed.partial),
+          paid: Boolean(parsed.paid),
+        };
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return DEFAULT_COLLAPSED;
+  });
+
+  const toggleCollapseCol = (status: Debt['status']) => {
+    setCollapsedCols((prev) => {
+      const next = { ...prev, [status]: !prev[status] };
+      try {
+        localStorage.setItem('catatuang-kanban-collapsed', JSON.stringify(next));
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  };
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
-    useSensor(TouchSensor, { activationConstraint: { delay: 180, tolerance: 6 } })
+    useSensor(TouchSensor, { activationConstraint: { delay: 180, tolerance: 6 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
   );
 
   const activeDebt = useMemo(
@@ -319,6 +402,8 @@ export function DebtsPage() {
     const thisMonth = currentMonthISO();
 
     const list = debts.filter((d) => {
+      if (activeId && d.id === activeId) return true;
+
       if (q) {
         const hay = `${d.person_name} ${d.note ?? ''}`.toLowerCase();
         if (!hay.includes(q)) return false;
@@ -458,8 +543,18 @@ export function DebtsPage() {
   });
 
   const handleDragStart = (event: DragStartEvent) => {
-    setActiveId(String(event.active.id));
-    dragSnapshotRef.current = debts;
+    const id = String(event.active.id);
+    setActiveId(id);
+
+    if (sortBy !== 'custom') {
+      const rebased = rebaseDebtsToVisualOrder(debtsRef.current, filteredDebts);
+      dragSnapshotRef.current = rebased;
+      debtsRef.current = rebased;
+      setDebts(rebased);
+      setSortBy('custom');
+    } else {
+      dragSnapshotRef.current = debtsRef.current;
+    }
   };
 
   const handleDragOverKanban = (event: DragOverEvent) => {
@@ -469,53 +564,59 @@ export function DebtsPage() {
     const overId = String(over.id);
     if (activeDebtId === overId) return;
 
-    setDebts((prev) => {
-      const activeIdx = prev.findIndex((d) => d.id === activeDebtId);
-      if (activeIdx === -1) return prev;
-      const activeItem = prev[activeIdx];
+    const prev = debtsRef.current;
+    const activeIdx = prev.findIndex((d) => d.id === activeDebtId);
+    if (activeIdx === -1) return;
+    const activeItem = prev[activeIdx];
 
-      const overData = over.data.current as { type?: string; status?: Debt['status'] } | undefined;
-      let targetStatus: Debt['status'] | null = null;
-      if (overData?.type === 'column' && overData.status) {
-        targetStatus = overData.status;
-      } else if (overId.startsWith('column-')) {
-        targetStatus = overId.replace('column-', '') as Debt['status'];
+    const overData = over.data.current as { type?: string; status?: Debt['status'] } | undefined;
+    const targetStatus = resolveTargetStatus(prev, overId, overData);
+    if (!targetStatus) return;
+
+    const isColumnContainer = overData?.type === 'column' || overId.startsWith('column-');
+    const activeRect = active.rect.current.translated;
+    const isBelow = activeRect ? activeRect.top > over.rect.top + over.rect.height / 2 : false;
+
+    let next: Debt[] | null = null;
+
+    if (activeItem.status !== targetStatus) {
+      const updatedItem = applyStatusPaidAmount(activeItem, targetStatus);
+      const without = prev.filter((d) => d.id !== activeDebtId);
+      if (isColumnContainer) {
+        next = [...without, updatedItem];
       } else {
-        const overItem = prev.find((d) => d.id === overId);
-        if (overItem) targetStatus = overItem.status;
-      }
-
-      if (!targetStatus) return prev;
-
-      if (activeItem.status !== targetStatus) {
-        const updatedItem = applyStatusPaidAmount(activeItem, targetStatus);
-        const without = prev.filter((d) => d.id !== activeDebtId);
         const overIdx = without.findIndex((d) => d.id === overId);
-        const insertIdx = overIdx === -1 ? without.length : overIdx;
+        const insertIdx = overIdx === -1 ? without.length : overIdx + (isBelow ? 1 : 0);
         without.splice(insertIdx, 0, updatedItem);
-        return without;
+        next = without;
       }
-
+    } else if (!isColumnContainer) {
       const overIdx = prev.findIndex((d) => d.id === overId);
       if (overIdx !== -1 && activeIdx !== overIdx) {
-        return arrayMove(prev, activeIdx, overIdx);
+        next = arrayMove(prev, activeIdx, overIdx);
       }
-      return prev;
-    });
+    }
+
+    if (next) {
+      debtsRef.current = next;
+      setDebts(next);
+    }
   };
 
   const handleDragEndGrid = async (event: DragEndEvent) => {
     const { active, over } = event;
-    const snapshot = dragSnapshotRef.current ?? debts;
+    const current = debtsRef.current;
+    const snapshot = dragSnapshotRef.current ?? current;
     setActiveId(null);
     dragSnapshotRef.current = null;
     if (!over || active.id === over.id) return;
 
-    const oldIdx = debts.findIndex((d) => d.id === String(active.id));
-    const newIdx = debts.findIndex((d) => d.id === String(over.id));
+    const oldIdx = current.findIndex((d) => d.id === String(active.id));
+    const newIdx = current.findIndex((d) => d.id === String(over.id));
     if (oldIdx === -1 || newIdx === -1) return;
 
-    const nextList = arrayMove(debts, oldIdx, newIdx).map((d, i) => ({ ...d, sort_order: i }));
+    const nextList = arrayMove(current, oldIdx, newIdx).map((d, i) => ({ ...d, sort_order: i }));
+    debtsRef.current = nextList;
     setDebts(nextList);
     await persistReorder(nextList, snapshot, new Map());
     toast('Urutan kartu diperbarui');
@@ -523,28 +624,53 @@ export function DebtsPage() {
 
   const handleDragEndKanban = async (event: DragEndEvent) => {
     const { active, over } = event;
-    const snapshot = dragSnapshotRef.current ?? debts;
+    let current = debtsRef.current;
+    const snapshot = dragSnapshotRef.current ?? current;
     setActiveId(null);
     dragSnapshotRef.current = null;
+
     if (!over) {
+      debtsRef.current = snapshot;
       setDebts(snapshot);
       return;
     }
 
     const activeDebtId = String(active.id);
+    const overId = String(over.id);
     const prevItem = snapshot.find((d) => d.id === activeDebtId);
-    const currItem = debts.find((d) => d.id === activeDebtId);
+    let currItem = current.find((d) => d.id === activeDebtId);
     if (!prevItem || !currItem) return;
 
-    const orderChanged = snapshot.some((d, i) => debts[i]?.id !== d.id);
+    // Safeguard for fast flicks where onDragOver was skipped for the final target
+    const overData = over.data.current as { type?: string; status?: Debt['status'] } | undefined;
+    const finalTargetStatus = resolveTargetStatus(current, overId, overData);
+    if (finalTargetStatus && currItem.status !== finalTargetStatus) {
+      const updatedItem = applyStatusPaidAmount(currItem, finalTargetStatus);
+      const without = current.filter((d) => d.id !== activeDebtId);
+      const isColumnContainer = overData?.type === 'column' || overId.startsWith('column-');
+      if (isColumnContainer) {
+        current = [...without, updatedItem];
+      } else {
+        const overIdx = without.findIndex((d) => d.id === overId);
+        without.splice(overIdx === -1 ? without.length : overIdx, 0, updatedItem);
+        current = without;
+      }
+      currItem = updatedItem;
+    }
+
+    const orderChanged = snapshot.some((d, i) => current[i]?.id !== d.id);
     const statusChanged = prevItem.status !== currItem.status;
     if (!orderChanged && !statusChanged) return;
 
-    const indexed = debts.map((d, i) => ({ ...d, sort_order: i }));
+    const indexed = current.map((d, i) => ({ ...d, sort_order: i }));
     const statusUpdates = new Map<string, Debt['status']>();
     if (statusChanged) statusUpdates.set(activeDebtId, currItem.status);
 
+    debtsRef.current = indexed;
     setDebts(indexed);
+    if (statusChanged && statusFilter !== 'all') {
+      setStatusFilter('all');
+    }
     await persistReorder(indexed, snapshot, statusUpdates);
 
     if (statusChanged) {
@@ -555,8 +681,29 @@ export function DebtsPage() {
     }
   };
 
+  const handleQuickMoveStatus = async (debt: Debt, nextStatus: Debt['status']) => {
+    if (debt.status === nextStatus) return;
+    const snapshot = debtsRef.current;
+    const updatedItem = applyStatusPaidAmount(debt, nextStatus);
+    const without = snapshot.filter((d) => d.id !== debt.id);
+    const nextList = [updatedItem, ...without].map((d, i) => ({ ...d, sort_order: i }));
+
+    debtsRef.current = nextList;
+    setDebts(nextList);
+    if (statusFilter !== 'all') {
+      setStatusFilter('all');
+    }
+    const statusUpdates = new Map<string, Debt['status']>([[debt.id, nextStatus]]);
+    await persistReorder(nextList, snapshot, statusUpdates);
+    const label = KANBAN_COLUMNS.find((c) => c.id === nextStatus)?.label ?? nextStatus;
+    toast(`Dipindah ke ${label}`);
+  };
+
   const handleDragCancel = () => {
-    if (dragSnapshotRef.current) setDebts(dragSnapshotRef.current);
+    if (dragSnapshotRef.current) {
+      debtsRef.current = dragSnapshotRef.current;
+      setDebts(dragSnapshotRef.current);
+    }
     setActiveId(null);
     dragSnapshotRef.current = null;
   };
@@ -962,13 +1109,13 @@ export function DebtsPage() {
       ) : viewMode === 'kanban' ? (
         <DndContext
           sensors={sensors}
-          collisionDetection={closestCorners}
+          collisionDetection={kanbanCollisionDetection}
           onDragStart={handleDragStart}
           onDragOver={handleDragOverKanban}
           onDragEnd={handleDragEndKanban}
           onDragCancel={handleDragCancel}
         >
-          <div key={`${tab}-kanban`} className="animate-card-in grid grid-cols-1 gap-4 lg:grid-cols-3">
+          <div key={`${tab}-kanban`} className="animate-card-in grid grid-cols-1 items-start gap-4 lg:grid-cols-3">
             {KANBAN_COLUMNS.map((col) => {
               const colItems = filteredDebts.filter((d) => d.status === col.id);
               const colTotal = colItems.reduce(
@@ -983,10 +1130,14 @@ export function DebtsPage() {
                   dotClass={col.dotClass}
                   items={colItems}
                   total={colTotal}
+                  collapsed={collapsedCols[col.id]}
+                  onToggleCollapse={() => toggleCollapseCol(col.id)}
+                  onQuickAdd={col.id === 'unpaid' ? openNewDebt : undefined}
                   onPay={openPaymentModal}
                   onDuplicate={handleDuplicateDebt}
                   onEdit={openEditDebt}
                   onDelete={handleDeleteDebt}
+                  onMoveStatus={handleQuickMoveStatus}
                 />
               );
             })}
