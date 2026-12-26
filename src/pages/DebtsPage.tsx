@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { createPortal } from 'react-dom';
 import {
   DndContext,
   DragOverlay,
@@ -1142,9 +1143,12 @@ export function DebtsPage() {
               );
             })}
           </div>
-          <DragOverlay>
-            {activeDebt ? <DebtCardContent item={activeDebt} isKanban isOverlay /> : null}
-          </DragOverlay>
+          {createPortal(
+            <DragOverlay>
+              {activeDebt ? <DebtCardContent item={activeDebt} isKanban isOverlay /> : null}
+            </DragOverlay>,
+            document.body
+          )}
         </DndContext>
       ) : (
         <DndContext
@@ -1168,9 +1172,12 @@ export function DebtsPage() {
               ))}
             </div>
           </SortableContext>
-          <DragOverlay>
-            {activeDebt ? <DebtCardContent item={activeDebt} isOverlay /> : null}
-          </DragOverlay>
+          {createPortal(
+            <DragOverlay>
+              {activeDebt ? <DebtCardContent item={activeDebt} isOverlay /> : null}
+            </DragOverlay>,
+            document.body
+          )}
         </DndContext>
       )}
 
