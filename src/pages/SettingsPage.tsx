@@ -1,18 +1,80 @@
-import { useRef, useState } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { Download, LogOut, Moon, Sun, Upload, Wallet } from 'lucide-react';
+import { Download, Eye, EyeOff, LogOut, Moon, Sun, Upload, Wallet } from 'lucide-react';
 import { api } from '../lib/api';
 import { todayISO } from '../lib/format';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { useToast } from '../context/ToastContext';
+import type { User } from '../types';
 
 export function SettingsPage() {
-  const { user, logout } = useAuth();
+  const { user, setUser, logout } = useAuth();
   const { theme, toggleTheme } = useTheme();
   const { toast } = useToast();
   const fileRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
+
+  // Profile form state
+  const [name, setName] = useState(user?.name ?? '');
+  const [savingName, setSavingName] = useState(false);
+
+  // Password form state
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [showCurrent, setShowCurrent] = useState(false);
+  const [showNew, setShowNew] = useState(false);
+  const [savingPassword, setSavingPassword] = useState(false);
+
+  const handleSaveName = async (e: FormEvent) => {
+    e.preventDefault();
+    const trimmed = name.trim();
+    if (!trimmed) {
+      toast('Nama tidak boleh kosong.', 'error');
+      return;
+    }
+    setSavingName(true);
+    try {
+      const res = await api<{ user: User }>('/api/auth/profile', {
+        method: 'PUT',
+        body: JSON.stringify({ name: trimmed }),
+      });
+      setUser(res.user);
+      toast('Nama profil diperbarui');
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Gagal memperbarui nama.', 'error');
+    } finally {
+      setSavingName(false);
+    }
+  };
+
+  const handleChangePassword = async (e: FormEvent) => {
+    e.preventDefault();
+    if (newPassword.length < 8) {
+      toast('Password baru minimal 8 karakter.', 'error');
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      toast('Konfirmasi password baru tidak cocok.', 'error');
+      return;
+    }
+    setSavingPassword(true);
+    try {
+      await api('/api/auth/password', {
+        method: 'PUT',
+        body: JSON.stringify({ currentPassword, newPassword }),
+      });
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmPassword('');
+      toast('Password berhasil diperbarui');
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Gagal mengganti password.', 'error');
+    } finally {
+      setSavingPassword(false);
+    }
+  };
 
   const handleExport = async () => {
     setBusy(true);
@@ -64,16 +126,40 @@ export function SettingsPage() {
     <div className="space-y-5">
       <div>
         <h1 className="text-[20px] font-semibold tracking-[-0.02em] md:text-[22px]">Pengaturan</h1>
-        <p className="text-xs text-(--text-secondary)">Akun, tampilan, dan cadangan data pribadi</p>
+        <p className="text-xs text-(--text-secondary)">Akun, keamanan, tampilan, dan cadangan data pribadi</p>
       </div>
 
-      {/* Akun */}
+      {/* Akun & Edit Nama */}
       <section className="ledger-card divide-y divide-(--border-hairline) overflow-hidden">
-        <div className="px-5 py-4">
-          <p className="text-[11px] font-medium uppercase tracking-[0.04em] text-(--text-muted)">Akun</p>
-          <p className="mt-1 text-sm font-semibold">{user?.name}</p>
-          <p className="text-xs text-(--text-secondary)">{user?.email}</p>
-        </div>
+        <form onSubmit={handleSaveName} className="space-y-3 p-5">
+          <div>
+            <p className="text-[11px] font-medium uppercase tracking-[0.04em] text-(--text-muted)">Profil Akun</p>
+            <p className="mt-0.5 text-xs text-(--text-secondary)">{user?.email}</p>
+          </div>
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
+            <div className="flex-1">
+              <label htmlFor="profile-name" className="mb-1.5 block text-xs font-medium text-(--text-secondary)">
+                Nama Panggilan
+              </label>
+              <input
+                id="profile-name"
+                type="text"
+                required
+                maxLength={80}
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                className="ledger-input"
+              />
+            </div>
+            <button
+              type="submit"
+              disabled={savingName || !name.trim() || name.trim() === user?.name}
+              className="btn-primary text-xs sm:min-w-28"
+            >
+              {savingName ? 'Menyimpan...' : 'Simpan Nama'}
+            </button>
+          </div>
+        </form>
 
         <Link
           to="/dompet"
@@ -100,10 +186,102 @@ export function SettingsPage() {
               </p>
             </div>
           </div>
-          <button type="button" onClick={toggleTheme} className="btn-secondary !min-h-[36px] text-xs">
+          <button type="button" onClick={toggleTheme} className="btn-secondary min-h-9! text-xs">
             Ganti Tema
           </button>
         </div>
+      </section>
+
+      {/* Ganti Password */}
+      <section className="ledger-card space-y-4 p-5">
+        <div>
+          <h2 className="text-sm font-semibold">Ganti Password</h2>
+          <p className="mt-0.5 text-xs text-(--text-secondary)">
+            Gunakan password minimal 8 karakter untuk menjaga keamanan akunmu.
+          </p>
+        </div>
+        <form onSubmit={handleChangePassword} className="space-y-3">
+          <div>
+            <label htmlFor="pw-current" className="mb-1.5 block text-xs font-medium text-(--text-secondary)">
+              Password Lama
+            </label>
+            <div className="relative">
+              <input
+                id="pw-current"
+                type={showCurrent ? 'text' : 'password'}
+                required
+                autoComplete="current-password"
+                value={currentPassword}
+                onChange={(e) => setCurrentPassword(e.target.value)}
+                placeholder="Masukkan password saat ini"
+                className="ledger-input pr-11"
+              />
+              <button
+                type="button"
+                onClick={() => setShowCurrent((v) => !v)}
+                aria-label={showCurrent ? 'Sembunyikan password lama' : 'Lihat password lama'}
+                className="absolute right-1.5 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-md text-(--text-muted) hover:bg-(--bg-subtle) hover:text-(--text-primary)"
+              >
+                {showCurrent ? <EyeOff className="h-4 w-4" strokeWidth={1.75} /> : <Eye className="h-4 w-4" strokeWidth={1.75} />}
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <label htmlFor="pw-new" className="mb-1.5 block text-xs font-medium text-(--text-secondary)">
+                Password Baru
+              </label>
+              <div className="relative">
+                <input
+                  id="pw-new"
+                  type={showNew ? 'text' : 'password'}
+                  required
+                  minLength={8}
+                  autoComplete="new-password"
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  placeholder="Minimal 8 karakter"
+                  className="ledger-input pr-11"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowNew((v) => !v)}
+                  aria-label={showNew ? 'Sembunyikan password baru' : 'Lihat password baru'}
+                  className="absolute right-1.5 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-md text-(--text-muted) hover:bg-(--bg-subtle) hover:text-(--text-primary)"
+                >
+                  {showNew ? <EyeOff className="h-4 w-4" strokeWidth={1.75} /> : <Eye className="h-4 w-4" strokeWidth={1.75} />}
+                </button>
+              </div>
+            </div>
+            <div>
+              <label htmlFor="pw-confirm" className="mb-1.5 block text-xs font-medium text-(--text-secondary)">
+                Konfirmasi Password Baru
+              </label>
+              <input
+                id="pw-confirm"
+                type={showNew ? 'text' : 'password'}
+                required
+                minLength={8}
+                autoComplete="new-password"
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                placeholder="Ulangi password baru"
+                className="ledger-input"
+              />
+            </div>
+          </div>
+
+          <div className="pt-1">
+            <button
+              type="submit"
+              disabled={savingPassword || !currentPassword || !newPassword || !confirmPassword}
+              className="btn-secondary text-xs"
+            >
+              {savingPassword ? 'Menyimpan...' : 'Perbarui Password'}
+            </button>
+          </div>
+        </form>
       </section>
 
       {/* Backup & Restore */}
@@ -146,7 +324,7 @@ export function SettingsPage() {
         <button
           type="button"
           onClick={handleLogout}
-          className="inline-flex min-h-[40px] items-center gap-2 rounded-lg border border-red-500/25 bg-red-500/5 px-4 text-xs font-semibold text-(--expense) transition-colors hover:bg-red-500/10"
+          className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-red-500/25 bg-red-500/5 px-4 text-xs font-semibold text-(--expense) transition-colors hover:bg-red-500/10"
         >
           <LogOut className="h-4 w-4" strokeWidth={1.75} />
           Keluar dari akun

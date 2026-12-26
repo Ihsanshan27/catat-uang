@@ -32,6 +32,7 @@ import {
   Plus,
   Search,
   Trash2,
+  Users,
   X,
 } from 'lucide-react';
 import { api } from '../lib/api';
@@ -55,6 +56,7 @@ import { useToast } from '../context/ToastContext';
 import type { Debt, DebtPayment, Wallet } from '../types';
 import { AmountInput } from '../components/AmountInput';
 import { Modal } from '../components/Modal';
+import { PersonSummaryModal } from '../components/PersonSummaryModal';
 import { Select } from '../components/Select';
 import { EmptyState, ErrorBanner } from '../components/StateViews';
 import {
@@ -179,11 +181,16 @@ export function DebtsPage() {
   const [error, setError] = useState('');
 
   const [createOpen, setCreateOpen] = useState(false);
+  const [summaryOpen, setSummaryOpen] = useState(false);
   const [editingDebt, setEditingDebt] = useState<Debt | null>(null);
   const [personName, setPersonName] = useState('');
   const [amountStr, setAmountStr] = useState('');
   const [dueDate, setDueDate] = useState('');
   const [note, setNote] = useState('');
+  const [useInstallments, setUseInstallments] = useState(false);
+  const [installmentCount, setInstallmentCount] = useState(3);
+  const [installmentInterval, setInstallmentInterval] = useState<'weekly' | 'monthly'>('monthly');
+  const [installmentMode, setInstallmentMode] = useState<'divide' | 'each'>('divide');
   const [submitting, setSubmitting] = useState(false);
 
   const [payTarget, setPayTarget] = useState<Debt | null>(null);
@@ -231,6 +238,10 @@ export function DebtsPage() {
     setAmountStr('');
     setDueDate('');
     setNote('');
+    setUseInstallments(false);
+    setInstallmentCount(3);
+    setInstallmentInterval('monthly');
+    setInstallmentMode('divide');
     setCreateOpen(true);
   };
 
@@ -240,7 +251,41 @@ export function DebtsPage() {
     setAmountStr(formatRupiahInput(String(debt.amount)));
     setDueDate(debt.due_date ?? '');
     setNote(debt.note ?? '');
+    setUseInstallments(false);
     setCreateOpen(true);
+  };
+
+  const buildInstallmentSchedule = (
+    baseAmount: number,
+    baseDate: string,
+    count: number,
+    interval: 'weekly' | 'monthly',
+    mode: 'divide' | 'each'
+  ) => {
+    const safeCount = Math.max(2, Math.min(24, Math.floor(count) || 2));
+    const perPart = mode === 'divide' ? Math.floor(baseAmount / safeCount) : baseAmount;
+    const remainder = mode === 'divide' ? baseAmount - perPart * safeCount : 0;
+
+    return Array.from({ length: safeCount }, (_, i) => {
+      let itemDate: string | null = null;
+      if (baseDate) {
+        const [y, m, d] = baseDate.split('-').map(Number);
+        const dt = new Date(y, (m || 1) - 1, d || 1);
+        if (interval === 'weekly') {
+          dt.setDate(dt.getDate() + i * 7);
+        } else {
+          dt.setMonth(dt.getMonth() + i);
+        }
+        itemDate = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(
+          dt.getDate()
+        ).padStart(2, '0')}`;
+      }
+      return {
+        index: i + 1,
+        amount: i === safeCount - 1 ? perPart + remainder : perPart,
+        dueDate: itemDate,
+      };
+    });
   };
 
   const handleCreate = async (e: FormEvent) => {
@@ -263,6 +308,29 @@ export function DebtsPage() {
           }),
         });
         toast(editingDebt.direction === 'debt' ? 'Hutang diperbarui' : 'Piutang diperbarui');
+      } else if (useInstallments && installmentCount >= 2) {
+        const schedule = buildInstallmentSchedule(
+          amount,
+          dueDate,
+          installmentCount,
+          installmentInterval,
+          installmentMode
+        );
+        for (const step of schedule) {
+          if (step.amount <= 0) continue;
+          const prefix = note.trim() ? `${note.trim()} ` : '';
+          await api('/api/debts', {
+            method: 'POST',
+            body: JSON.stringify({
+              direction: tab,
+              person_name: personName.trim(),
+              amount: step.amount,
+              due_date: step.dueDate,
+              note: `${prefix}(Cicilan ${step.index}/${schedule.length})`.slice(0, 300),
+            }),
+          });
+        }
+        toast(`${schedule.length} catatan cicilan berhasil dibuat`);
       } else {
         await api('/api/debts', {
           method: 'POST',
@@ -282,6 +350,7 @@ export function DebtsPage() {
       setAmountStr('');
       setDueDate('');
       setNote('');
+      setUseInstallments(false);
       load();
     } catch (err) {
       toast(err instanceof Error ? err.message : 'Gagal menyimpan data.', 'error');
@@ -769,10 +838,22 @@ export function DebtsPage() {
           <h1 className="text-[20px] font-semibold tracking-[-0.02em] md:text-[22px]">Hutang & Piutang</h1>
           <p className="text-xs text-(--text-secondary)">Pantau tagihan, cicilan, dan tanggal jatuh tempo</p>
         </div>
-        <button type="button" onClick={openNewDebt} className="btn-primary min-h-9.5! text-xs">
-          <Plus className="h-4 w-4" strokeWidth={2} />
-          {tab === 'debt' ? 'Catat Hutang' : 'Catat Piutang'}
-        </button>
+        <div className="flex items-center gap-2">
+          {debts.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setSummaryOpen(true)}
+              className="btn-secondary min-h-9.5! text-xs"
+            >
+              <Users className="h-3.5 w-3.5" strokeWidth={1.75} />
+              Rekap per Orang
+            </button>
+          )}
+          <button type="button" onClick={openNewDebt} className="btn-primary min-h-9.5! text-xs">
+            <Plus className="h-4 w-4" strokeWidth={2} />
+            {tab === 'debt' ? 'Catat Hutang' : 'Catat Piutang'}
+          </button>
+        </div>
       </div>
 
       {/* Tabs & Summary */}
@@ -1289,6 +1370,110 @@ export function DebtsPage() {
               maxLength={300}
             />
           </div>
+
+          {!editingDebt && (
+            <div className="space-y-3 rounded-lg border border-(--border-hairline) bg-(--bg-subtle)/30 p-3">
+              <label className="flex cursor-pointer items-start gap-2.5 text-xs">
+                <input
+                  type="checkbox"
+                  checked={useInstallments}
+                  onChange={(e) => setUseInstallments(e.target.checked)}
+                  className="mt-0.5 accent-(--accent)"
+                />
+                <span>
+                  <strong className="block font-medium text-(--text-primary)">
+                    Bagi jadi beberapa cicilan (N×)
+                  </strong>
+                  <span className="text-(--text-muted)">
+                    Buat beberapa card otomatis lengkap dengan jadwal jatuh tempo.
+                  </span>
+                </span>
+              </label>
+
+              {useInstallments && (
+                <div className="space-y-2.5 border-t border-(--border-hairline) pt-2.5">
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <div>
+                      <label htmlFor="inst-count" className="mb-1 block text-[11px] font-medium text-(--text-secondary)">
+                        Jumlah Cicilan
+                      </label>
+                      <input
+                        id="inst-count"
+                        type="number"
+                        min={2}
+                        max={24}
+                        value={installmentCount}
+                        onChange={(e) => setInstallmentCount(Math.max(2, Math.min(24, Number(e.target.value) || 2)))}
+                        className="ledger-input min-h-9.5! tabular-nums"
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="inst-interval" className="mb-1 block text-[11px] font-medium text-(--text-secondary)">
+                        Interval
+                      </label>
+                      <Select
+                        id="inst-interval"
+                        value={installmentInterval}
+                        onChange={(v) => setInstallmentInterval(v as 'weekly' | 'monthly')}
+                        buttonClassName="min-h-9.5! text-xs"
+                        options={[
+                          { value: 'monthly', label: 'Bulanan' },
+                          { value: 'weekly', label: 'Mingguan' },
+                        ]}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-1 rounded-lg bg-(--bg-subtle) p-1">
+                    {(
+                      [
+                        { id: 'divide', label: 'Total dibagi rata' },
+                        { id: 'each', label: 'Nominal per cicilan' },
+                      ] as const
+                    ).map((m) => (
+                      <button
+                        key={m.id}
+                        type="button"
+                        onClick={() => setInstallmentMode(m.id)}
+                        className={`min-h-8 rounded-md px-2 text-[11px] font-semibold transition-colors ${
+                          installmentMode === m.id
+                            ? 'bg-(--bg-surface) text-(--text-primary) shadow-xs'
+                            : 'text-(--text-secondary) hover:text-(--text-primary)'
+                        }`}
+                      >
+                        {m.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  {parseRupiahInput(amountStr) > 0 && (() => {
+                    const preview = buildInstallmentSchedule(
+                      parseRupiahInput(amountStr),
+                      dueDate,
+                      installmentCount,
+                      installmentInterval,
+                      installmentMode
+                    );
+                    const totalGen = preview.reduce((s, x) => s + x.amount, 0);
+                    return (
+                      <div className="rounded-lg bg-(--bg-surface) px-3 py-2 text-[11px] text-(--text-secondary) tabular-nums">
+                        <p className="font-semibold text-(--text-primary)">
+                          Preview: {preview.length}× · Total {formatRupiah(totalGen)}
+                        </p>
+                        <p className="mt-0.5 text-(--text-muted)">
+                          {preview
+                            .slice(0, 3)
+                            .map((p) => `${formatRupiah(p.amount)}${p.dueDate ? ` (${formatDateShort(p.dueDate)})` : ''}`)
+                            .join(' · ')}
+                          {preview.length > 3 ? ` · +${preview.length - 3} lainnya` : ''}
+                        </p>
+                      </div>
+                    );
+                  })()}
+                </div>
+              )}
+            </div>
+          )}
           <div className="flex justify-end gap-2 pt-1">
             <button type="button" onClick={() => setCreateOpen(false)} className="btn-secondary">
               Batal
@@ -1538,6 +1723,12 @@ export function DebtsPage() {
           </div>
         )}
       </Modal>
+      <PersonSummaryModal
+        open={summaryOpen}
+        onClose={() => setSummaryOpen(false)}
+        debts={debts}
+        direction={tab}
+      />
     </div>
   );
 }
