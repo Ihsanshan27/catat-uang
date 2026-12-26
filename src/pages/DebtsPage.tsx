@@ -192,6 +192,8 @@ export function DebtsPage() {
   const [payWalletId, setPayWalletId] = useState('');
   const [recordTx, setRecordTx] = useState(true);
   const [payNote, setPayNote] = useState('');
+  const [splitRemainder, setSplitRemainder] = useState(false);
+  const [splitDueDate, setSplitDueDate] = useState('');
   const [payments, setPayments] = useState<DebtPayment[]>([]);
   const [loadingPayments, setLoadingPayments] = useState(false);
 
@@ -295,6 +297,8 @@ export function DebtsPage() {
     setPayDate(todayISO());
     setPayNote('');
     setRecordTx(true);
+    setSplitRemainder(false);
+    setSplitDueDate('');
     if (!payWalletId && wallets[0]) setPayWalletId(wallets[0].id);
 
     setLoadingPayments(true);
@@ -312,10 +316,18 @@ export function DebtsPage() {
     e.preventDefault();
     if (!payTarget) return;
     const amount = parseRupiahInput(payAmountStr);
+    const remaining = Math.max(0, payTarget.amount - payTarget.paid_amount);
     if (amount <= 0) {
       toast('Masukkan nominal pembayaran.', 'error');
       return;
     }
+    if (amount > remaining) {
+      toast(`Nominal melebihi sisa tagihan (${formatRupiah(remaining)}).`, 'error');
+      return;
+    }
+    const afterRemaining = remaining - amount;
+    const shouldSplit = splitRemainder && afterRemaining > 0;
+
     setSubmitting(true);
     try {
       await api(`/api/debts/${payTarget.id}/payments`, {
@@ -325,10 +337,40 @@ export function DebtsPage() {
           paid_date: payDate,
           wallet_id: recordTx ? payWalletId || null : null,
           record_transaction: recordTx,
-          note: payNote.trim(),
+          note: payNote.trim() || (shouldSplit ? 'Split payment (tahap awal)' : ''),
         }),
       });
-      toast('Pembayaran berhasil dicatat');
+
+      if (shouldSplit) {
+        const settledTotal = payTarget.paid_amount + amount;
+        await api(`/api/debts/${payTarget.id}`, {
+          method: 'PUT',
+          body: JSON.stringify({
+            person_name: payTarget.person_name,
+            amount: settledTotal,
+            due_date: payTarget.due_date,
+            note: payTarget.note
+              ? `${payTarget.note} (di-split)`.slice(0, 300)
+              : 'Lunas sebagian (sisa dipisah ke catatan baru)',
+          }),
+        });
+        await api('/api/debts', {
+          method: 'POST',
+          body: JSON.stringify({
+            direction: payTarget.direction,
+            person_name: `${payTarget.person_name} (Sisa)`.slice(0, 80),
+            amount: afterRemaining,
+            due_date: splitDueDate || null,
+            note: payTarget.note
+              ? `Sisa split dari: ${payTarget.note}`.slice(0, 300)
+              : `Sisa split pembayaran ${formatDateShort(payDate)}`,
+          }),
+        });
+        toast(`Split payment tersimpan · sisa ${formatRupiah(afterRemaining)} dipisah`);
+      } else {
+        toast(afterRemaining === 0 ? 'Pembayaran lunas dicatat' : 'Pembayaran cicilan dicatat');
+      }
+
       setPayTarget(null);
       load();
     } catch (err) {
@@ -1277,87 +1319,188 @@ export function DebtsPage() {
               </span>
             </div>
 
-            {payTarget.status !== 'paid' && (
-              <form onSubmit={handleAddPayment} className="space-y-3.5">
-                <div>
-                  <label htmlFor="pay-amount" className="mb-1.5 block text-xs font-medium text-(--text-secondary)">
-                    Nominal Bayar
-                  </label>
-                  <AmountInput id="pay-amount" value={payAmountStr} onChange={setPayAmountStr} required autoFocus />
-                </div>
+            {payTarget.status !== 'paid' && (() => {
+              const payRemaining = Math.max(0, payTarget.amount - payTarget.paid_amount);
+              const payAmountNum = parseRupiahInput(payAmountStr);
+              const payAfter = payRemaining - payAmountNum;
+              const splitPresets = [
+                { label: '25%', value: Math.max(1, Math.round(payRemaining * 0.25)) },
+                { label: '50% (Setengah)', value: Math.max(1, Math.round(payRemaining * 0.5)) },
+                { label: '75%', value: Math.max(1, Math.round(payRemaining * 0.75)) },
+                { label: 'Lunas', value: payRemaining },
+              ];
 
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              return (
+                <form onSubmit={handleAddPayment} className="space-y-3.5">
                   <div>
-                    <label htmlFor="pay-date" className="mb-1.5 block text-xs font-medium text-(--text-secondary)">
-                      Tanggal Bayar
+                    <label htmlFor="pay-amount" className="mb-1.5 block text-xs font-medium text-(--text-secondary)">
+                      Nominal Bayar
                     </label>
-                    <input
-                      id="pay-date"
-                      type="date"
-                      value={payDate}
-                      onChange={(e) => setPayDate(e.target.value)}
-                      className="ledger-input tabular-nums"
-                      required
-                    />
-                  </div>
-                  <div>
-                    <label htmlFor="pay-note" className="mb-1.5 block text-xs font-medium text-(--text-secondary)">
-                      Catatan
-                    </label>
-                    <input
-                      id="pay-note"
-                      type="text"
-                      value={payNote}
-                      onChange={(e) => setPayNote(e.target.value)}
-                      placeholder="Mis. Cicilan ke-1"
-                      className="ledger-input"
-                    />
-                  </div>
-                </div>
+                    <AmountInput id="pay-amount" value={payAmountStr} onChange={setPayAmountStr} required autoFocus />
 
-                <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-(--border-hairline) p-3 text-xs">
-                  <input
-                    type="checkbox"
-                    checked={recordTx}
-                    onChange={(e) => setRecordTx(e.target.checked)}
-                    className="mt-0.5 accent-(--accent)"
-                  />
-                  <span>
-                    <strong className="block font-medium text-(--text-primary)">
-                      {payTarget.direction === 'debt'
-                        ? 'Catat juga sebagai pengeluaran dompet'
-                        : 'Catat juga sebagai pemasukan dompet'}
-                    </strong>
-                    <span className="text-(--text-muted)">Saldo dompet yang dipilih otomatis diperbarui.</span>
-                  </span>
-                </label>
+                    {/* Split payment quick buttons */}
+                    <div className="mt-2 grid grid-cols-4 gap-1.5">
+                      {splitPresets.map((preset) => {
+                        const active = payAmountNum === preset.value;
+                        return (
+                          <button
+                            key={preset.label}
+                            type="button"
+                            onClick={() => setPayAmountStr(formatRupiahInput(String(preset.value)))}
+                            className={`min-h-8 rounded-lg border px-1.5 text-[11px] font-semibold transition-colors ${
+                              active
+                                ? 'border-(--accent) bg-(--bg-subtle) text-(--text-primary)'
+                                : 'border-(--border-hairline) bg-(--bg-surface) text-(--text-secondary) hover:bg-(--bg-subtle)/70 hover:text-(--text-primary)'
+                            }`}
+                          >
+                            {preset.label === '50% (Setengah)' ? '50%' : preset.label}
+                          </button>
+                        );
+                      })}
+                    </div>
 
-                {recordTx && (
-                  <div>
-                    <label htmlFor="pay-wallet" className="mb-1.5 block text-xs font-medium text-(--text-secondary)">
-                      Pilih Dompet
-                    </label>
-                    <select
-                      id="pay-wallet"
-                      value={payWalletId}
-                      onChange={(e) => setPayWalletId(e.target.value)}
-                      className="ledger-input"
-                      required
+                    {/* Live remainder preview */}
+                    <p
+                      className={`mt-2 text-[11px] font-medium tabular-nums ${
+                        payAmountNum <= 0
+                          ? 'text-(--text-muted)'
+                          : payAfter < 0
+                          ? 'text-(--expense)'
+                          : payAfter === 0
+                          ? 'text-(--income)'
+                          : 'text-(--warning)'
+                      }`}
                     >
-                      {wallets.map((w) => (
-                        <option key={w.id} value={w.id}>
-                          {w.name} ({formatRupiah(w.balance)})
-                        </option>
-                      ))}
-                    </select>
+                      {payAmountNum <= 0
+                        ? 'Pilih preset split (25%, 50%, 75%) atau isi nominal manual.'
+                        : payAfter < 0
+                        ? `Melebihi sisa tagihan sebesar ${formatRupiah(Math.abs(payAfter))}`
+                        : payAfter === 0
+                        ? 'Pembayaran ini akan melunasi tagihan.'
+                        : splitRemainder
+                        ? `Tagihan ini lunas · sisa ${formatRupiah(payAfter)} dipisah ke catatan baru.`
+                        : `Sisa setelah bayar: ${formatRupiah(payAfter)} (status jadi Cicilan).`}
+                    </p>
                   </div>
-                )}
 
-                <button type="submit" disabled={submitting} className="btn-primary w-full">
-                  {submitting ? 'Menyimpan...' : 'Simpan Pembayaran'}
-                </button>
-              </form>
-            )}
+                  {payAmountNum > 0 && payAfter > 0 && (
+                    <div className="space-y-2.5 rounded-lg border border-(--border-hairline) bg-(--bg-subtle)/30 p-3">
+                      <label className="flex cursor-pointer items-start gap-2.5 text-xs">
+                        <input
+                          type="checkbox"
+                          checked={splitRemainder}
+                          onChange={(e) => setSplitRemainder(e.target.checked)}
+                          className="mt-0.5 accent-(--accent)"
+                        />
+                        <span>
+                          <strong className="block font-medium text-(--text-primary)">
+                            Pisahkan sisa ({formatRupiah(payAfter)}) ke catatan baru
+                          </strong>
+                          <span className="text-(--text-muted)">
+                            Bagian yang dibayar sekarang jadi Lunas, sisanya jadi card terpisah.
+                          </span>
+                        </span>
+                      </label>
+
+                      {splitRemainder && (
+                        <div>
+                          <label
+                            htmlFor="split-due"
+                            className="mb-1 block text-[11px] font-medium text-(--text-secondary)"
+                          >
+                            Jatuh tempo sisa tagihan (opsional)
+                          </label>
+                          <input
+                            id="split-due"
+                            type="date"
+                            value={splitDueDate}
+                            onChange={(e) => setSplitDueDate(e.target.value)}
+                            className="ledger-input min-h-9.5! tabular-nums"
+                          />
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div>
+                      <label htmlFor="pay-date" className="mb-1.5 block text-xs font-medium text-(--text-secondary)">
+                        Tanggal Bayar
+                      </label>
+                      <input
+                        id="pay-date"
+                        type="date"
+                        value={payDate}
+                        onChange={(e) => setPayDate(e.target.value)}
+                        className="ledger-input tabular-nums"
+                        required
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="pay-note" className="mb-1.5 block text-xs font-medium text-(--text-secondary)">
+                        Catatan
+                      </label>
+                      <input
+                        id="pay-note"
+                        type="text"
+                        value={payNote}
+                        onChange={(e) => setPayNote(e.target.value)}
+                        placeholder={payAfter > 0 ? 'Mis. Bayar setengah dulu' : 'Mis. Pelunasan'}
+                        className="ledger-input"
+                      />
+                    </div>
+                  </div>
+
+                  <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-(--border-hairline) p-3 text-xs">
+                    <input
+                      type="checkbox"
+                      checked={recordTx}
+                      onChange={(e) => setRecordTx(e.target.checked)}
+                      className="mt-0.5 accent-(--accent)"
+                    />
+                    <span>
+                      <strong className="block font-medium text-(--text-primary)">
+                        {payTarget.direction === 'debt'
+                          ? 'Catat juga sebagai pengeluaran dompet'
+                          : 'Catat juga sebagai pemasukan dompet'}
+                      </strong>
+                      <span className="text-(--text-muted)">Saldo dompet yang dipilih otomatis diperbarui.</span>
+                    </span>
+                  </label>
+
+                  {recordTx && (
+                    <div>
+                      <label htmlFor="pay-wallet" className="mb-1.5 block text-xs font-medium text-(--text-secondary)">
+                        Pilih Dompet
+                      </label>
+                      <Select
+                        id="pay-wallet"
+                        value={payWalletId}
+                        onChange={setPayWalletId}
+                        options={wallets.map((w) => ({
+                          value: w.id,
+                          label: `${w.name} (${formatRupiah(w.balance)})`,
+                        }))}
+                      />
+                    </div>
+                  )}
+
+                  <button
+                    type="submit"
+                    disabled={submitting || payAmountNum <= 0 || payAfter < 0}
+                    className="btn-primary w-full"
+                  >
+                    {submitting
+                      ? 'Menyimpan...'
+                      : splitRemainder && payAfter > 0
+                      ? `Bayar ${formatRupiah(payAmountNum)} & Pisah Sisa`
+                      : payAfter === 0 && payAmountNum > 0
+                      ? 'Lunasi Pembayaran'
+                      : 'Simpan Cicilan'}
+                  </button>
+                </form>
+              );
+            })()}
 
             <div className="border-t border-(--border-hairline) pt-4">
               <h3 className="mb-2.5 text-xs font-semibold uppercase tracking-[0.04em] text-(--text-muted)">
