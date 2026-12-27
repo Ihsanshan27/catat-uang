@@ -6,6 +6,7 @@ import { CATEGORY_ICON_OPTIONS, getCategoryIcon, getWalletIcon } from '../lib/ic
 import { useToast } from '../context/ToastContext';
 import type { Category, Wallet } from '../types';
 import { AmountInput } from '../components/AmountInput';
+import { BudgetsSection } from '../components/BudgetsSection';
 import { Modal } from '../components/Modal';
 import { ErrorBanner } from '../components/StateViews';
 
@@ -254,6 +255,9 @@ export function WalletsPage() {
           </div>
         )}
       </section>
+
+      {/* Monthly Budgets */}
+      <BudgetsSection categories={categories} />
 
       {/* Categories */}
       <section className="space-y-3">

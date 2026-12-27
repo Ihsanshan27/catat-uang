@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
 import {
   ArrowLeftRight,
@@ -30,10 +30,27 @@ export function Layout({ children, onDataChanged }: { children: ReactNode; onDat
     item.to === '/' ? location.pathname === '/' : location.pathname.startsWith(item.to)
   );
 
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName?.toLowerCase();
+      if (tag === 'input' || tag === 'textarea' || tag === 'select' || target?.isContentEditable) return;
+      if (e.key.toLowerCase() === 'n') {
+        if (!quickAddOpen && !document.querySelector('[role="dialog"]')) {
+          e.preventDefault();
+          setQuickAddOpen(true);
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [quickAddOpen]);
+
   return (
     <div className="min-h-screen bg-(--bg-canvas) text-(--text-primary)">
       {/* Desktop Sidebar */}
-      <aside className="fixed inset-y-0 left-0 z-20 hidden w-[232px] flex-col border-r border-(--border-hairline) bg-(--bg-surface) lg:flex">
+      <aside className="print:hidden fixed inset-y-0 left-0 z-20 hidden w-[232px] flex-col border-r border-(--border-hairline) bg-(--bg-surface) lg:flex">
         <div className="flex h-16 items-center gap-2.5 px-5">
           <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-(--accent) text-(--accent-fg)">
             <Wallet className="h-4 w-4" strokeWidth={2} />
@@ -94,7 +111,7 @@ export function Layout({ children, onDataChanged }: { children: ReactNode; onDat
       </aside>
 
       {/* Mobile Top Bar */}
-      <header className="sticky top-0 z-20 flex h-14 items-center justify-between border-b border-(--border-hairline) bg-(--bg-surface) px-4 lg:hidden">
+      <header className="print:hidden sticky top-0 z-20 flex h-14 items-center justify-between border-b border-(--border-hairline) bg-(--bg-surface) px-4 lg:hidden">
         <div className="flex items-center gap-2">
           <div className="flex h-7 w-7 items-center justify-center rounded-md bg-(--accent) text-(--accent-fg)">
             <Wallet className="h-3.5 w-3.5" strokeWidth={2} />
@@ -118,10 +135,10 @@ export function Layout({ children, onDataChanged }: { children: ReactNode; onDat
       </header>
 
       {/* Main Content */}
-      <main className="lg:pl-[232px]">
+      <main className="lg:pl-[232px] print:pl-0">
         <div
           key={location.pathname}
-          className="animate-page-in mx-auto max-w-[1120px] px-4 py-5 pb-24 md:px-6 md:py-7 lg:px-8 lg:pb-10"
+          className="animate-page-in mx-auto max-w-[1120px] px-4 py-5 pb-24 md:px-6 md:py-7 lg:px-8 lg:pb-10 print:max-w-none print:p-0"
         >
           {children}
         </div>
@@ -130,7 +147,7 @@ export function Layout({ children, onDataChanged }: { children: ReactNode; onDat
       {/* Mobile Bottom Nav */}
       <nav
         aria-label="Navigasi bawah"
-        className="fixed inset-x-0 bottom-0 z-30 flex h-16 items-center justify-around border-t border-(--border-hairline) bg-(--bg-surface) px-2 lg:hidden"
+        className="print:hidden fixed inset-x-0 bottom-0 z-30 flex h-16 items-center justify-around border-t border-(--border-hairline) bg-(--bg-surface) px-2 lg:hidden"
       >
         <MobileNavItem to="/" label="Ringkasan" icon={LayoutDashboard} end />
         <MobileNavItem to="/transaksi" label="Transaksi" icon={ArrowLeftRight} />

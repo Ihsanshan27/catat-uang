@@ -30,6 +30,7 @@ import { getCategoryIcon } from '../lib/icons';
 import { useToast } from '../context/ToastContext';
 import type { Category, Transaction, Wallet } from '../types';
 import { AmountInput } from '../components/AmountInput';
+import { RecurringSection } from '../components/RecurringSection';
 import { Select } from '../components/Select';
 import { EmptyState, ErrorBanner } from '../components/StateViews';
 import { TransactionModal } from '../components/TransactionModal';
@@ -554,6 +555,14 @@ export function TransactionsPage() {
           </div>
         )}
       </div>
+
+      {/* Recurring templates */}
+      <RecurringSection
+        month={month}
+        wallets={wallets}
+        categories={categories}
+        onApplied={loadTransactions}
+      />
 
       {error && <ErrorBanner message={error} onRetry={loadTransactions} />}
 

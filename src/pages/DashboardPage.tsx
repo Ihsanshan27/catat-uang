@@ -7,7 +7,10 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock,
+  Eye,
+  EyeOff,
   HandCoins,
+  Printer,
   Receipt,
 } from 'lucide-react';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
@@ -24,16 +27,19 @@ import {
   shiftMonth,
 } from '../lib/format';
 import { getCategoryIcon } from '../lib/icons';
+import { usePrivacy } from '../context/PrivacyContext';
 import { useTheme } from '../context/ThemeContext';
-import type { DashboardData } from '../types';
+import type { BudgetItem, DashboardData } from '../types';
 import { Select } from '../components/Select';
 import { EmptyState, ErrorBanner } from '../components/StateViews';
 
 export function DashboardPage() {
   const { theme } = useTheme();
+  const { hidden: privacyHidden, toggleHidden: togglePrivacy, mask } = usePrivacy();
   const [month, setMonth] = useState(currentMonthISO());
   const [walletId, setWalletId] = useState('');
   const [data, setData] = useState<DashboardData | null>(null);
+  const [budgets, setBudgets] = useState<BudgetItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -43,8 +49,12 @@ export function DashboardPage() {
     try {
       const params = new URLSearchParams({ month });
       if (walletId) params.set('walletId', walletId);
-      const res = await api<DashboardData>(`/api/dashboard?${params.toString()}`);
+      const [res, budgetRes] = await Promise.all([
+        api<DashboardData>(`/api/dashboard?${params.toString()}`),
+        api<{ budgets: BudgetItem[] }>(`/api/budgets?month=${month}`).catch(() => ({ budgets: [] })),
+      ]);
       setData(res);
+      setBudgets(budgetRes.budgets ?? []);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Gagal memuat ringkasan.');
     } finally {
@@ -72,14 +82,45 @@ export function DashboardPage() {
 
   return (
     <div className="space-y-6">
+      {/* Print-only report header */}
+      <div className="hidden border-b border-(--border-hairline) pb-3 print:block">
+        <h1 className="text-xl font-bold">Laporan Keuangan CatatUang</h1>
+        <p className="text-xs text-(--text-secondary)">
+          Periode: {formatMonthLabel(month)}
+          {walletId ? ` · Dompet: ${data?.wallets.find((w) => w.id === walletId)?.name ?? ''}` : ' · Semua Dompet'}
+        </p>
+      </div>
+
       {/* Header & Filters */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
         <div>
           <h1 className="text-[20px] font-semibold tracking-[-0.02em] md:text-[22px]">Ringkasan</h1>
           <p className="text-xs text-(--text-secondary)">Posisi saldo, arus kas, dan tagihan aktif</p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={togglePrivacy}
+            title={privacyHidden ? 'Tampilkan nominal' : 'Sembunyikan nominal'}
+            aria-label={privacyHidden ? 'Tampilkan nominal' : 'Sembunyikan nominal'}
+            aria-pressed={privacyHidden}
+            className="btn-secondary min-h-9! px-2.5 text-xs"
+          >
+            {privacyHidden ? <EyeOff className="h-4 w-4" strokeWidth={1.75} /> : <Eye className="h-4 w-4" strokeWidth={1.75} />}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => window.print()}
+            title="Cetak / Export PDF"
+            aria-label="Cetak laporan bulanan ke PDF"
+            className="btn-secondary min-h-9! px-2.5 text-xs"
+          >
+            <Printer className="h-4 w-4" strokeWidth={1.75} />
+            <span className="hidden sm:inline">PDF</span>
+          </button>
+
           {(data?.wallets ?? []).length > 0 && (
             <Select
               value={walletId}
@@ -141,7 +182,7 @@ export function DashboardPage() {
                     : 'Total Saldo Dompet'}
                 </p>
                 <p className="mt-2 text-[30px] font-semibold leading-none tracking-[-0.03em] tabular-nums md:text-[36px]">
-                  {formatRupiah(data?.totalBalance ?? 0)}
+                  {mask(formatRupiah(data?.totalBalance ?? 0))}
                 </p>
                 <p className="mt-2 text-xs text-(--text-secondary)">
                   Selisih bulan ini:{' '}
@@ -150,7 +191,7 @@ export function DashboardPage() {
                       netMonth >= 0 ? 'text-(--income)' : 'text-(--expense)'
                     }`}
                   >
-                    {formatRupiah(netMonth, { signed: true })}
+                    {mask(formatRupiah(netMonth, { signed: true }))}
                   </span>
                 </p>
               </div>
@@ -171,7 +212,9 @@ export function DashboardPage() {
                     >
                       <span className="h-2 w-2 rounded-full" style={{ backgroundColor: w.color }} />
                       <span className="text-(--text-secondary)">{w.name}</span>
-                      <span className="font-semibold tabular-nums">{formatRupiahShort(w.balance)}</span>
+                      <span className="font-semibold tabular-nums">
+                        {privacyHidden ? '••••' : formatRupiahShort(w.balance)}
+                      </span>
                     </button>
                   );
                 })}
@@ -182,28 +225,28 @@ export function DashboardPage() {
           <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             <KpiCard
               label="Pemasukan"
-              value={formatRupiah(data?.monthIncome ?? 0)}
+              value={mask(formatRupiah(data?.monthIncome ?? 0))}
               tone="income"
               icon={ArrowDownLeft}
               delayMs={40}
             />
             <KpiCard
               label="Pengeluaran"
-              value={formatRupiah(data?.monthExpense ?? 0)}
+              value={mask(formatRupiah(data?.monthExpense ?? 0))}
               tone="expense"
               icon={ArrowUpRight}
               delayMs={90}
             />
             <KpiCard
               label="Sisa Hutang"
-              value={formatRupiah(data?.totalDebt ?? 0)}
+              value={mask(formatRupiah(data?.totalDebt ?? 0))}
               tone={data && data.totalDebt > 0 ? 'expense' : 'neutral'}
               icon={HandCoins}
               delayMs={140}
             />
             <KpiCard
               label="Total Piutang"
-              value={formatRupiah(data?.totalReceivable ?? 0)}
+              value={mask(formatRupiah(data?.totalReceivable ?? 0))}
               tone={data && data.totalReceivable > 0 ? 'warning' : 'neutral'}
               icon={Clock}
               delayMs={190}
@@ -259,7 +302,7 @@ export function DashboardPage() {
                         fontVariantNumeric: 'tabular-nums',
                       }}
                       formatter={(value, name) => [
-                        formatRupiah(Number(value ?? 0)),
+                        mask(formatRupiah(Number(value ?? 0))),
                         name === 'income' ? 'Pemasukan' : 'Pengeluaran',
                       ]}
                     />
@@ -283,7 +326,7 @@ export function DashboardPage() {
                         <div className="flex items-center justify-between gap-2 text-xs">
                           <span className="truncate font-medium text-(--text-primary)">{cat.name}</span>
                           <span className="shrink-0 tabular-nums text-(--text-secondary)">
-                            {formatRupiahShort(cat.total)} · {pct}%
+                            {privacyHidden ? '••••' : formatRupiahShort(cat.total)} · {pct}%
                           </span>
                         </div>
                         <div className="h-1.5 w-full overflow-hidden rounded-full bg-(--bg-subtle)">
@@ -299,6 +342,52 @@ export function DashboardPage() {
               )}
             </div>
           </section>
+
+          {/* Budget Bulanan Widget */}
+          {budgets.length > 0 && (
+            <section className="ledger-card p-5">
+              <div className="mb-4 flex items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-sm font-semibold">Anggaran Bulan Ini</h2>
+                  <p className="text-[11px] text-(--text-muted)">Pemakaian target pengeluaran per kategori</p>
+                </div>
+                <Link to="/dompet" className="print:hidden text-xs font-medium text-(--accent) hover:underline">
+                  Atur anggaran
+                </Link>
+              </div>
+              <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
+                {budgets.map((b) => {
+                  const rawPct = b.amount > 0 ? Math.round((b.spent / b.amount) * 100) : 0;
+                  const barPct = Math.min(100, rawPct);
+                  const barColor =
+                    rawPct >= 100 ? 'var(--expense)' : rawPct >= 80 ? 'var(--warning)' : 'var(--income)';
+                  const textTone =
+                    rawPct >= 100
+                      ? 'text-(--expense)'
+                      : rawPct >= 80
+                      ? 'text-(--warning)'
+                      : 'text-(--text-secondary)';
+                  return (
+                    <div key={b.id} className="rounded-lg bg-(--bg-subtle)/50 p-3">
+                      <div className="flex items-center justify-between gap-2 text-xs">
+                        <span className="truncate font-semibold text-(--text-primary)">{b.category_name}</span>
+                        <span className={`shrink-0 font-semibold tabular-nums ${textTone}`}>{rawPct}%</span>
+                      </div>
+                      <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-(--bg-surface)">
+                        <div
+                          className="h-full rounded-full transition-all duration-300"
+                          style={{ width: `${barPct}%`, backgroundColor: barColor }}
+                        />
+                      </div>
+                      <p className="mt-1.5 text-[11px] text-(--text-muted) tabular-nums">
+                        {mask(formatRupiah(b.spent))} / {mask(formatRupiah(b.amount))}
+                      </p>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          )}
 
           {/* Recent Transactions & Due Soon Debts */}
           <section className="grid grid-cols-1 gap-4 lg:grid-cols-3">
@@ -345,11 +434,13 @@ export function DashboardPage() {
                           </p>
                         </div>
                         <span className={`shrink-0 text-sm font-semibold tabular-nums ${amountClass}`}>
-                          {tx.type === 'income'
-                            ? formatRupiah(tx.amount, { signed: true, positive: true })
-                            : tx.type === 'expense'
-                            ? formatRupiah(tx.amount, { signed: true, positive: false })
-                            : formatRupiah(tx.amount)}
+                          {mask(
+                            tx.type === 'income'
+                              ? formatRupiah(tx.amount, { signed: true, positive: true })
+                              : tx.type === 'expense'
+                              ? formatRupiah(tx.amount, { signed: true, positive: false })
+                              : formatRupiah(tx.amount)
+                          )}
                         </span>
                       </div>
                     );
@@ -386,7 +477,7 @@ export function DashboardPage() {
                               item.direction === 'debt' ? 'text-(--expense)' : 'text-(--income)'
                             }`}
                           >
-                            {formatRupiah(remaining)}
+                            {mask(formatRupiah(remaining))}
                           </span>
                         </div>
                         <div className="mt-1 flex items-center justify-between gap-2 text-[11px]">

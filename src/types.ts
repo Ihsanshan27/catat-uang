@@ -65,6 +65,31 @@ export interface DebtPayment {
   created_at: string;
 }
 
+export interface BudgetItem {
+  id: string;
+  category_id: string;
+  month: string;
+  amount: number;
+  spent: number;
+  category_name: string;
+  category_icon: string;
+  category_color: string;
+}
+
+export interface RecurringTransaction {
+  id: string;
+  wallet_id: string;
+  category_id: string | null;
+  type: 'income' | 'expense';
+  amount: number;
+  description: string;
+  day_of_month: number;
+  last_applied_month: string | null;
+  wallet_name: string;
+  category_name: string | null;
+  category_icon: string | null;
+}
+
 export interface DashboardData {
   month: string;
   totalBalance: number;

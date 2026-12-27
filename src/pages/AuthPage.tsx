@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { Eye, EyeOff, Wallet } from 'lucide-react';
 import { api } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
+import { LottieIcon } from '../components/LottieIcon';
 import type { User } from '../types';
 
 export function AuthPage() {
@@ -36,16 +37,19 @@ export function AuthPage() {
   return (
     <div className="flex min-h-screen items-center justify-center bg-(--bg-canvas) px-4 py-10">
       <div className="w-full max-w-[380px]">
-        <div className="mb-6 flex items-center gap-2.5">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-(--accent) text-(--accent-fg)">
-            <Wallet className="h-[18px] w-[18px]" strokeWidth={2} />
+        <div className="mb-6 flex items-center justify-between gap-2.5">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-(--accent) text-(--accent-fg)">
+              <Wallet className="h-[18px] w-[18px]" strokeWidth={2} />
+            </div>
+            <div>
+              <h1 className="text-[17px] font-semibold tracking-[-0.02em] text-(--text-primary)">
+                CatatUang
+              </h1>
+              <p className="text-xs text-(--text-secondary)">Buku kas & hutang pribadi</p>
+            </div>
           </div>
-          <div>
-            <h1 className="text-[17px] font-semibold tracking-[-0.02em] text-(--text-primary)">
-              CatatUang
-            </h1>
-            <p className="text-xs text-(--text-secondary)">Buku kas & hutang pribadi</p>
-          </div>
+          <LottieIcon preset="empty" size={52} />
         </div>
 
         <div className="ledger-card p-6">

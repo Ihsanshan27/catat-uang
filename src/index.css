@@ -265,3 +265,28 @@
     animation: none !important;
   }
 }
+
+@media print {
+  :root,
+  .dark {
+    --bg-canvas: #FFFFFF;
+    --bg-surface: #FFFFFF;
+    --bg-subtle: #F4F4F0;
+    --border-hairline: #D4D4CE;
+    --text-primary: #141413;
+    --text-secondary: #4A4A45;
+    --text-muted: #6E6E67;
+  }
+
+  body {
+    background: #FFFFFF !important;
+    color: #141413 !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .ledger-card {
+    break-inside: avoid;
+    box-shadow: none !important;
+  }
+}

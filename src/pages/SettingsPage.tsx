@@ -1,11 +1,12 @@
 import { useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { Download, Eye, EyeOff, LogOut, Moon, Sun, Upload, Wallet } from 'lucide-react';
+import { Download, Eye, EyeOff, LogOut, Moon, Sun, Trash2, Upload, Wallet } from 'lucide-react';
 import { api } from '../lib/api';
 import { todayISO } from '../lib/format';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { useToast } from '../context/ToastContext';
+import { Modal } from '../components/Modal';
 import type { User } from '../types';
 
 export function SettingsPage() {
@@ -26,6 +27,36 @@ export function SettingsPage() {
   const [showCurrent, setShowCurrent] = useState(false);
   const [showNew, setShowNew] = useState(false);
   const [savingPassword, setSavingPassword] = useState(false);
+
+  // Reset all data modal state
+  const [resetOpen, setResetOpen] = useState(false);
+  const [resetConfirm, setResetConfirm] = useState('');
+  const [resetPassword, setResetPassword] = useState('');
+  const [resetting, setResetting] = useState(false);
+
+  const handleResetData = async (e: FormEvent) => {
+    e.preventDefault();
+    if (resetConfirm.trim().toUpperCase() !== 'HAPUS') {
+      toast('Ketik HAPUS untuk konfirmasi.', 'error');
+      return;
+    }
+    setResetting(true);
+    try {
+      await api('/api/account/reset', {
+        method: 'POST',
+        body: JSON.stringify({ confirm: resetConfirm.trim(), password: resetPassword }),
+      });
+      setResetOpen(false);
+      setResetConfirm('');
+      setResetPassword('');
+      toast('Semua data berhasil direset ke kondisi awal');
+      window.dispatchEvent(new CustomEvent('catatuang:refresh'));
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Gagal mereset data.', 'error');
+    } finally {
+      setResetting(false);
+    }
+  };
 
   const handleSaveName = async (e: FormEvent) => {
     e.preventDefault();
@@ -319,17 +350,80 @@ export function SettingsPage() {
         </div>
       </section>
 
-      {/* Logout */}
-      <section className="ledger-card p-5">
+      {/* Logout & Danger Zone */}
+      <section className="ledger-card flex flex-wrap items-center justify-between gap-3 p-5">
         <button
           type="button"
           onClick={handleLogout}
-          className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-red-500/25 bg-red-500/5 px-4 text-xs font-semibold text-(--expense) transition-colors hover:bg-red-500/10"
+          className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-(--border-hairline) bg-(--bg-surface) px-4 text-xs font-semibold text-(--text-primary) transition-colors hover:bg-(--bg-subtle)"
         >
           <LogOut className="h-4 w-4" strokeWidth={1.75} />
           Keluar dari akun
         </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setResetConfirm('');
+            setResetPassword('');
+            setResetOpen(true);
+          }}
+          className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-red-500/25 bg-red-500/5 px-4 text-xs font-semibold text-(--expense) transition-colors hover:bg-red-500/10"
+        >
+          <Trash2 className="h-4 w-4" strokeWidth={1.75} />
+          Hapus Semua Data
+        </button>
       </section>
+
+      <Modal open={resetOpen} onClose={() => setResetOpen(false)} title="Hapus Semua Data Keuangan">
+        <form onSubmit={handleResetData} className="space-y-4">
+          <div className="rounded-lg border border-red-500/25 bg-red-500/5 p-3 text-xs text-(--expense)">
+            Tindakan ini akan menghapus seluruh transaksi, dompet, kategori, hutang/piutang, anggaran, dan template
+            berulang lalu mengembalikan dompet & kategori default. Disarankan export backup JSON terlebih dahulu.
+          </div>
+          <div>
+            <label htmlFor="reset-confirm" className="mb-1.5 block text-xs font-medium text-(--text-secondary)">
+              Ketik <strong>HAPUS</strong> untuk konfirmasi
+            </label>
+            <input
+              id="reset-confirm"
+              type="text"
+              required
+              autoFocus
+              value={resetConfirm}
+              onChange={(e) => setResetConfirm(e.target.value)}
+              placeholder="HAPUS"
+              className="ledger-input"
+            />
+          </div>
+          <div>
+            <label htmlFor="reset-password" className="mb-1.5 block text-xs font-medium text-(--text-secondary)">
+              Verifikasi Password Akun
+            </label>
+            <input
+              id="reset-password"
+              type="password"
+              required
+              value={resetPassword}
+              onChange={(e) => setResetPassword(e.target.value)}
+              placeholder="Masukkan password saat ini"
+              className="ledger-input"
+            />
+          </div>
+          <div className="flex justify-end gap-2 pt-1">
+            <button type="button" onClick={() => setResetOpen(false)} className="btn-secondary">
+              Batal
+            </button>
+            <button
+              type="submit"
+              disabled={resetting || resetConfirm.trim().toUpperCase() !== 'HAPUS' || !resetPassword}
+              className="inline-flex min-h-11 items-center justify-center rounded-lg bg-(--expense) px-4 text-xs font-semibold text-white transition-opacity disabled:opacity-50"
+            >
+              {resetting ? 'Menghapus...' : 'Hapus Permanen'}
+            </button>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 }
