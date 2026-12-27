@@ -1,23 +1,30 @@
 import type { ReactNode } from 'react';
 import type { LucideIcon } from 'lucide-react';
 import { AlertCircle, RotateCw } from 'lucide-react';
+import { LottieIcon } from './LottieIcon';
 
 export function EmptyState({
   icon: Icon,
   title,
   description,
   action,
+  useLottie = true,
 }: {
   icon: LucideIcon;
   title: string;
   description?: string;
   action?: ReactNode;
+  useLottie?: boolean;
 }) {
   return (
     <div className="flex flex-col items-center justify-center px-6 py-10 text-center">
-      <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-xl bg-(--bg-subtle) text-(--text-muted)">
-        <Icon className="h-5 w-5" strokeWidth={1.75} />
-      </div>
+      {useLottie ? (
+        <LottieIcon preset="empty" size={76} className="mb-1" />
+      ) : (
+        <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-xl bg-(--bg-subtle) text-(--text-muted)">
+          <Icon className="h-5 w-5" strokeWidth={1.75} />
+        </div>
+      )}
       <p className="text-sm font-medium text-(--text-primary)">{title}</p>
       {description && <p className="mt-1 max-w-xs text-xs text-(--text-secondary)">{description}</p>}
       {action && <div className="mt-4">{action}</div>}

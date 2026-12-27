@@ -3,6 +3,7 @@ import { AuthProvider, useAuth } from './context/AuthContext';
 import { ThemeProvider } from './context/ThemeContext';
 import { ToastProvider } from './context/ToastContext';
 import { Layout } from './components/Layout';
+import { LottieIcon } from './components/LottieIcon';
 import { AuthPage } from './pages/AuthPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { TransactionsPage } from './pages/TransactionsPage';
@@ -15,8 +16,9 @@ function AppRoutes() {
 
   if (loading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-(--bg-canvas)">
-        <div className="h-6 w-28 animate-pulse rounded-md bg-(--bg-subtle)" />
+      <div className="flex min-h-screen flex-col items-center justify-center gap-2 bg-(--bg-canvas)">
+        <LottieIcon preset="loading" size={56} />
+        <p className="text-xs font-medium text-(--text-muted)">Memuat buku kas...</p>
       </div>
     );
   }

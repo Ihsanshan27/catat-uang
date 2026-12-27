@@ -55,6 +55,7 @@ import {
 import { useToast } from '../context/ToastContext';
 import type { Debt, DebtPayment, Wallet } from '../types';
 import { AmountInput } from '../components/AmountInput';
+import { LottieIcon } from '../components/LottieIcon';
 import { Modal } from '../components/Modal';
 import { PersonSummaryModal } from '../components/PersonSummaryModal';
 import { Select } from '../components/Select';
@@ -194,6 +195,7 @@ export function DebtsPage() {
   const [submitting, setSubmitting] = useState(false);
 
   const [payTarget, setPayTarget] = useState<Debt | null>(null);
+  const [celebrateText, setCelebrateText] = useState<string | null>(null);
   const [payAmountStr, setPayAmountStr] = useState('');
   const [payDate, setPayDate] = useState(todayISO());
   const [payWalletId, setPayWalletId] = useState('');
@@ -436,8 +438,14 @@ export function DebtsPage() {
           }),
         });
         toast(`Split payment tersimpan · sisa ${formatRupiah(afterRemaining)} dipisah`);
+        setCelebrateText('Split tersimpan!');
+        window.setTimeout(() => setCelebrateText(null), 1600);
       } else {
         toast(afterRemaining === 0 ? 'Pembayaran lunas dicatat' : 'Pembayaran cicilan dicatat');
+        if (afterRemaining === 0) {
+          setCelebrateText(`${payTarget.person_name} Lunas!`);
+          window.setTimeout(() => setCelebrateText(null), 1600);
+        }
       }
 
       setPayTarget(null);
@@ -1729,6 +1737,17 @@ export function DebtsPage() {
         debts={debts}
         direction={tab}
       />
+
+      {celebrateText &&
+        createPortal(
+          <div className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center p-4">
+            <div className="animate-modal-in flex flex-col items-center gap-1.5 rounded-2xl border border-(--border-hairline) bg-(--bg-surface) px-8 py-6 shadow-lg">
+              <LottieIcon preset="success" size={88} loop={false} />
+              <p className="text-sm font-semibold text-(--text-primary)">{celebrateText}</p>
+            </div>
+          </div>,
+          document.body
+        )}
     </div>
   );
 }

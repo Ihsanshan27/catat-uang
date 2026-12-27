@@ -132,7 +132,7 @@ export function DashboardPage() {
         </div>
       ) : (
         <>
-          <section className="ledger-card p-5 md:p-6">
+          <section className="animate-card-in ledger-card p-5 md:p-6">
             <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
               <div>
                 <p className="text-[11px] font-medium uppercase tracking-[0.04em] text-(--text-muted)">
@@ -185,24 +185,28 @@ export function DashboardPage() {
               value={formatRupiah(data?.monthIncome ?? 0)}
               tone="income"
               icon={ArrowDownLeft}
+              delayMs={40}
             />
             <KpiCard
               label="Pengeluaran"
               value={formatRupiah(data?.monthExpense ?? 0)}
               tone="expense"
               icon={ArrowUpRight}
+              delayMs={90}
             />
             <KpiCard
               label="Sisa Hutang"
               value={formatRupiah(data?.totalDebt ?? 0)}
               tone={data && data.totalDebt > 0 ? 'expense' : 'neutral'}
               icon={HandCoins}
+              delayMs={140}
             />
             <KpiCard
               label="Total Piutang"
               value={formatRupiah(data?.totalReceivable ?? 0)}
               tone={data && data.totalReceivable > 0 ? 'warning' : 'neutral'}
               icon={Clock}
+              delayMs={190}
             />
           </section>
 
@@ -423,11 +427,13 @@ function KpiCard({
   value,
   tone,
   icon: Icon,
+  delayMs = 0,
 }: {
   label: string;
   value: string;
   tone: 'income' | 'expense' | 'warning' | 'neutral';
   icon: typeof ArrowDownLeft;
+  delayMs?: number;
 }) {
   const toneClass =
     tone === 'income'
@@ -439,7 +445,10 @@ function KpiCard({
       : 'text-(--text-secondary)';
 
   return (
-    <div className="ledger-card p-4">
+    <div
+      className="animate-card-in ledger-card p-4 transition-[border-color,transform] duration-200 hover:-translate-y-0.5 hover:border-(--text-muted)/45"
+      style={{ animationDelay: `${delayMs}ms` }}
+    >
       <div className="flex items-center justify-between gap-2">
         <span className="text-[11px] font-medium uppercase tracking-[0.04em] text-(--text-muted)">
           {label}
